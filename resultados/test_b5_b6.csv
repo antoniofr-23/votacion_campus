@@ -1,0 +1,16 @@
+ejecucion_id,semilla,configuracion,tiempo_ciclo,agente,evento,metrica,valor
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,13,urna,urna_configurada,estado,CONFIGURADA
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,30,secretario,eleccion_preparada,votantes,5
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,35,secretario,urna_abierta,plazo_ms,10000
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,47,secretario,permiso_denegado,accion,depositarVoto
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,59,votante1,permiso_denegado,accion,cerrarUrna
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,359,votante1,voto_aceptado,votos_totales,1
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,361,votante4,voto_aceptado,votos_totales,2
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,362,votante3,voto_aceptado,votos_totales,3
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,365,votante2,voto_aceptado,votos_totales,4
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,859,secretario,cierre_rechazado,motivo,faltan_votos
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,864,votante1,voto_rechazado,motivo,voto_duplicado
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1167,votante5,voto_aceptado,votos_totales,5
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1568,secretario,recuento_completado,duracion_ns,1202200
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1569,secretario,urna_cerrada,ganador,biblioteca
+test_b5_b6,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1578,votante5,voto_rechazado,motivo,urna_no_abierta

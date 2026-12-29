@@ -13,16 +13,38 @@
        linkArtifacts(GenId, "out-recolector", RecId);
        linkArtifacts(UrnaId, "out-recolector", RecId);
 
-       // 2. Parametros de la eleccion base (Tabla 1, Pluralidad)
-       Id = "eleccion_1";
-       Semilla = 42;
-       Regla = "pluralidad";
-       PlazoMs = 10000;
+        // 2. Recuperar la configuracion del escenario seleccionado
+        votacion.configuracion_escenario(
+            Id, Regla, NumeroProyectos, Objetivo, Nivel, Esperado);
+
+        Semilla = 42;
+        PlazoMs = 10000;
 
        // 3. Pedir al generador que prepare el escenario
-       prepararEleccion(Id, Semilla, Regla, Censo, Proyectos, Desempate);
-       +eleccion_actual(Id);
-       +censo_actual(Censo);
+        prepararEleccionConProyectos(
+            Id, Semilla, Regla,
+            NumeroProyectos, Censo, Proyectos, Desempate);
+
+        +eleccion_actual(Id);
+        +censo_actual(Censo);
+        +resultado_esperado(Id, Esperado);
+
+        // Configuramos el quinto votante segun el escenario
+        if (Objetivo == "sincera") {
+
+            .print("Todos los votantes utilizan la estrategia sincera");
+
+        } else {
+
+            configurarEstrategia("votante5", Objetivo, Nivel, RespEstrategia);
+            .print("Configuracion estrategica: ", RespEstrategia);
+
+            if (RespEstrategia == "ok") {
+                .print("Estrategia configurada correctamente");
+            } else {
+                .fail;
+            };
+        };
 
        // 4. Abrir la urna
        abrirUrna(PlazoMs, RespAbrir);
@@ -78,6 +100,18 @@
        if (EstadoFinal == "cerrada") {
            -+estado_local(finalizada);
            .print("=== ELECCION FINALIZADA (", Id, ") -> GANADOR: ", Resultado, " ===");
+           // Comprobamos el ganador obtenido con el esperado para esta prueba
+            ?resultado_esperado(Id, Esperado);
+
+            if (Resultado == Esperado) {
+
+                .print("[PASS] Escenario ", Id, ": gana ", Resultado);
+
+            } else {
+
+                .print("[FAIL] Escenario ", Id,
+                    ": esperado=", Esperado, ", obtenido=", Resultado);
+            };
            for ( .member(V, Censo) ) {
                .term2string(Agente, V);
                .send(Agente, tell, resultado(Id, Resultado));

@@ -55,6 +55,33 @@ public class Recolector extends Artifact {
         escribirFila(emisor, "mensaje_" + contenido, "bytes_utf8", String.valueOf(bytes));
     }
 
+    // Registra las metricas de la busqueda estrategica de un votante
+    @OPERATION
+    void registrarBusqueda(
+            int candidatas,
+            long tiempoNs,
+            long primeraMejoraNs,
+            String ganadorSincero,
+            String ganadorEstrategico) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        escribirFila(agente, "busqueda_estrategica",
+                "candidatas_evaluadas", String.valueOf(candidatas));
+
+        escribirFila(agente, "busqueda_estrategica",
+                "tiempo_evaluacion_ns", String.valueOf(tiempoNs));
+
+        escribirFila(agente, "busqueda_estrategica",
+                "primera_mejora_ns", String.valueOf(primeraMejoraNs));
+
+        escribirFila(agente, "busqueda_estrategica",
+                "ganador_sincero_previsto", ganadorSincero);
+
+        escribirFila(agente, "busqueda_estrategica",
+                "ganador_estrategico_previsto", ganadorEstrategico);
+    }
+
     private void escribirFila(String agente, String evento, String metrica, String valor) {
         long tiempoMs = (System.nanoTime() - inicioNs) / 1_000_000L;
 

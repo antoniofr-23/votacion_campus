@@ -1,6 +1,3 @@
-// Estrategia por defecto (Roi anadira aqui las estrategias de mejora y defensiva)
-estrategia(sincera).
-
 // 1. Recibir convocatoria del secretario (ignorando duplicados del mismo Id)
 +convocatoria(Id, condiciones(Regla, Proyectos, Desempate))[source(secretario)]
     : not participando(Id)
@@ -16,6 +13,14 @@ estrategia(sincera).
        obtenerMiPreferencia(PrefVerdadera);
        +preferencia_verdadera(Id, PrefVerdadera);
 
+       // Recuperar la papeleta sincera correspondiente a la regla
+       obtenerMiPapeletaSincera(PapeletaSincera);
+       +papeleta_sincera(Id, PapeletaSincera);
+
+       // Recuperar el objetivo y el nivel de informacion asignados
+        obtenerMiEstrategia(Objetivo, Nivel);
+        +estrategia(Id, Objetivo, Nivel);
+
        // Decidir que papeleta emitir
        !decidir_papeleta(Id, Regla, Proyectos, Desempate).
 
@@ -23,11 +28,110 @@ estrategia(sincera).
 +convocatoria(Id, _)[source(secretario)] : participando(Id)
     <- true.
 
-// 2. Decidir papeleta (estrategia sincera: la papeleta coincide con la preferencia verdadera)
+// 2. Decidir papeleta (estrategia sincera segun la regla electoral)
 +!decidir_papeleta(Id, _Regla, _Proyectos, _Desempate)
-    : estrategia(sincera) & preferencia_verdadera(Id, PrefVerdadera)
-    <- +papeleta_decidida(Id, PrefVerdadera);
+    : estrategia(Id, "sincera", "ninguna")
+      & papeleta_sincera(Id, PapeletaSincera)
+    <- +papeleta_decidida(Id, PapeletaSincera);
        !emitir_voto(Id).
+
+// Estrategias de mejora y defensiva
++!decidir_papeleta(Id, Regla, Proyectos, Desempate)
+    : estrategia(Id, Objetivo, Nivel)
+      & not estrategia(Id, "sincera", "ninguna")
+      & preferencia_verdadera(Id, PrefVerdadera)
+      & papeleta_sincera(Id, PapeletaSincera)
+    <- consultarInformacion(Observadas, TotalOtros);
+       obtenerSemillasBusqueda(SemillaImputacion, SemillaCandidatas);
+
+       // Preparamos el perfil estimado y las papeletas candidatas
+       votacion.preparar_busqueda(
+           Regla, Proyectos, Desempate, PapeletaSincera,
+           Observadas, TotalOtros, SemillaImputacion,
+           SemillaCandidatas, 1000, PerfilEstimado, Candidatas);
+
+       // La primera candidata siempre es la papeleta sincera
+       Candidatas = [Primera|Resto];
+
+       // Evaluamos primero el resultado del voto sincero
+       votacion.evaluar_candidata(
+           Regla, PerfilEstimado, Primera, Proyectos,
+           Desempate, Objetivo, PrefVerdadera,
+           Ganador, Valor, Tiempo);
+
+       +contexto_busqueda(
+           Id, Regla, PerfilEstimado, Proyectos,
+           Desempate, Objetivo, PrefVerdadera);
+
+       .print("Estrategia: ", Objetivo, " / ", Nivel);
+       .print("Ganador sincero previsto: ", Ganador);
+
+       +ganador_sincero_previsto(Id, Ganador);
+    +primera_mejora_ns(Id, -1);
+
+       // Lanzamos la busqueda mediante eventos independientes
+       !!buscar_candidatas(
+           Id, Resto, Primera, Valor, Ganador, 1, Tiempo).
+
+
+// Evaluar una candidata y conservar la mejor encontrada
++!buscar_candidatas(
+        Id, [Candidata|Resto], Mejor,
+        MejorValor, MejorGanador, N, TiempoTotal)
+    : participando(Id)
+      & contexto_busqueda(
+          Id, Regla, PerfilEstimado, Proyectos,
+          Desempate, Objetivo, PrefVerdadera)
+    <- votacion.evaluar_candidata(
+           Regla, PerfilEstimado, Candidata, Proyectos,
+           Desempate, Objetivo, PrefVerdadera,
+           Ganador, Valor, Tiempo);
+
+       NuevoN = N + 1;
+       NuevoTiempo = TiempoTotal + Tiempo;
+
+       // Solo sustituimos la papeleta si el resultado mejora
+       if (Valor > MejorValor) {
+
+        // Registramos el tiempo acumulado hasta la primera mejora
+        if (primera_mejora_ns(Id, -1)) {
+            -primera_mejora_ns(Id, -1);
+            +primera_mejora_ns(Id, NuevoTiempo);
+        };
+
+           !!buscar_candidatas(
+               Id, Resto, Candidata, Valor,
+               Ganador, NuevoN, NuevoTiempo);
+
+       } else {
+
+           !!buscar_candidatas(
+               Id, Resto, Mejor, MejorValor,
+               MejorGanador, NuevoN, NuevoTiempo);
+       }.
+
+
+// Finalizar la busqueda y emitir la papeleta elegida
++!buscar_candidatas(Id, [], Mejor, _Valor, Ganador, N, Tiempo)
+    : participando(Id)
+      & ganador_sincero_previsto(Id, GanadorSincero)
+      & primera_mejora_ns(Id, PrimeraMejora)
+    <- +papeleta_decidida(Id, Mejor);
+
+       .print("Candidatas evaluadas: ", N);
+       .print("Tiempo de evaluacion (ns): ", Tiempo);
+       .print("Ganador estrategico previsto: ", Ganador);
+       .print("Papeleta estrategica elegida: ", Mejor);
+       // Registramos las metricas en el CSV mediante el recolector
+        registrarBusqueda(N, Tiempo, PrimeraMejora, GanadorSincero, Ganador);
+
+       !emitir_voto(Id).
+
+
+// Cancelar la busqueda si la eleccion ha finalizado
++!buscar_candidatas(Id, _, _, _, _, _, _)
+    : not participando(Id)
+    <- true.
 
 // 3. Depositar voto en la urna y gestionar su respuesta
 +!emitir_voto(Id) : papeleta_decidida(Id, Papeleta)

@@ -65,6 +65,8 @@ task run (type: JavaExec, dependsOn: 'classes') {
     }
     mainClass = 'jacamo.infra.JaCaMoLauncher'
     args 'votacion_campus.jcm'
+    // Permite seleccionar un escenario desde la linea de comandos
+    systemProperty 'votacion.escenario', (project.findProperty('escenario') ?: 'base').toString()
     // jvmArgs '-Xss15m'
     classpath sourceSets.main.runtimeClasspath
 }
@@ -219,4 +221,18 @@ task runPruebas (type: JavaExec, dependsOn: 'classes') {
     mainClass = 'jacamo.infra.JaCaMoLauncher'
     args 'pruebas_base.jcm'
     classpath sourceSets.main.runtimeClasspath
+}
+
+task pruebasReglas(type: JavaExec, dependsOn: 'testClasses') {
+    group = 'verification'
+    description = 'Comprueba las reglas de votacion'
+    mainClass = 'votacion.PruebasReglas'
+    classpath = sourceSets.test.runtimeClasspath
+}
+
+task pruebasEstrategias(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba las estrategias de votacion'
+    mainClass = 'votacion.PruebasEstrategias'
+    classpath = sourceSets.main.runtimeClasspath
 }
