@@ -30,6 +30,12 @@ public class UrnaElectoral extends Artifact {
     private String estado; // INACTIVA, CONFIGURADA, ABIERTA, CERRADA, INCOMPLETA
     private String resultadoOficial;
     private long horaLimiteMs;
+    // Datos de la modalidad presupuestaria
+    private Map<String, Integer> costesPresupuesto = new LinkedHashMap<>();
+    private int presupuestoTotal;
+    private List<String> financiadosOficiales = List.of();
+    private int gastoOficial;
+    private boolean ejrOficial;
 
     void init() {
         censo = new ArrayList<>();
@@ -59,6 +65,12 @@ public class UrnaElectoral extends Artifact {
             List<String> listaDesempate,
             Map<String, List<String>> perfilInicial,
             long semilla) {
+
+        costesPresupuesto.clear();
+        presupuestoTotal = 0;
+        financiadosOficiales = List.of();
+        gastoOficial = 0;
+        ejrOficial = false;
 
         this.idEleccion = id;
         this.regla = reglaElegida;
@@ -90,6 +102,42 @@ public class UrnaElectoral extends Artifact {
         getObsProperty("resultado_oficial").updateValue(resultadoOficial);
 
         registrar("urna", "urna_configurada", "estado", estado);
+    }
+
+    // Configuracion de la modalidad presupuestaria
+    @LINK
+    void configurarUrnaPresupuestaria(
+            String id, String reglaElegida,
+            List<String> listaCenso,
+            List<String> listaProyectos,
+            List<String> listaDesempate,
+            Map<String, List<String>> perfilInicial,
+            long semilla,
+            Map<String, Integer> costes,
+            int presupuesto) {
+
+        if (!"voraz".equals(reglaElegida) && !"mes".equals(reglaElegida)) {
+            failed("Regla presupuestaria invalida");
+            return;
+        }
+
+        if (presupuesto <= 0
+                || !costes.keySet().equals(new HashSet<>(listaProyectos))
+                || costes.values().stream().anyMatch(c -> c <= 0)) {
+
+            failed("Costes o presupuesto invalidos");
+            return;
+        }
+
+        configurarUrna(id, reglaElegida, listaCenso, listaProyectos,
+                listaDesempate, perfilInicial, semilla);
+
+        costesPresupuesto = new LinkedHashMap<>(costes);
+        presupuestoTotal = presupuesto;
+    }
+
+    private boolean esPresupuestaria() {
+        return "voraz".equals(regla) || "mes".equals(regla);
     }
 
     // Solo el secretario puede abrir la urna
@@ -160,7 +208,7 @@ public class UrnaElectoral extends Artifact {
         // Validamos el formato segun la regla electoral
         boolean formatoValido = switch (regla.toLowerCase(Locale.ROOT)) {
 
-            case "aprobacion" -> subconjuntoValido;
+            case "aprobacion", "voraz", "mes" -> subconjuntoValido;
 
             case "pluralidad" ->
                     subconjuntoValido && (papeleta.size() == 1 || ordenCompleto);
@@ -204,6 +252,12 @@ public class UrnaElectoral extends Artifact {
 
         // Si estan todos los votos, cerramos y hacemos el recuento
         if (papeletas.size() == censo.size()) {
+
+            if (esPresupuestaria()) {
+                cerrarPresupuesto(agente, estadoFinal, resultadoOut);
+                return;
+            }
+
             long inicioNs = System.nanoTime();
             String ganador = ReglasVotacion.calcularGanador(regla, papeletas, proyectos, desempate);
             long duracionNs = System.nanoTime() - inicioNs;
@@ -240,6 +294,91 @@ public class UrnaElectoral extends Artifact {
         resultadoOut.set("ninguno");
     }
 
+    // Recuento presupuestario una vez recibidos todos los votos
+    private void cerrarPresupuesto(
+            String agente,
+            OpFeedbackParam<String> estadoFinal,
+            OpFeedbackParam<String> resultadoOut) {
+
+        long inicioNs = System.nanoTime();
+
+        List<String> financiados = "voraz".equals(regla)
+                ? ReglasPresupuestarias.calcularVoraz(
+                        papeletas, costesPresupuesto,
+                        presupuestoTotal, desempate)
+                : ReglasPresupuestarias.calcularMES(
+                        papeletas, costesPresupuesto,
+                        presupuestoTotal, desempate);
+
+        long duracionNs = System.nanoTime() - inicioNs;
+
+        long inicioEJR = System.nanoTime();
+
+        // Evaluamos EJR sobre las aprobaciones verdaderas
+        var contraejemplo =
+                ReglasPresupuestarias.buscarContraejemploEJR(
+                        perfilSincero, costesPresupuesto,
+                        presupuestoTotal, financiados);
+
+        long duracionEJR = System.nanoTime() - inicioEJR;
+
+        financiadosOficiales = List.copyOf(financiados);
+
+        gastoOficial = financiados.stream()
+                .mapToInt(costesPresupuesto::get).sum();
+
+        ejrOficial = contraejemplo.isEmpty();
+
+        estado = "CERRADA";
+        resultadoOficial = String.join(";", financiados);
+
+        getObsProperty("estado_urna").updateValue(estado);
+        getObsProperty("resultado_oficial").updateValue(resultadoOficial);
+
+        registrar(agente, "recuento_completado", "duracion_ns",
+                String.valueOf(duracionNs));
+
+        registrar(agente, "certificacion_ejr", "duracion_ns",
+                String.valueOf(duracionEJR));
+
+        registrar(agente, "resultado_presupuestario", "presupuesto",
+                String.valueOf(presupuestoTotal));
+
+        registrar(agente, "resultado_presupuestario", "gasto",
+                String.valueOf(gastoOficial));
+
+        registrar(agente, "resultado_presupuestario", "sobrante",
+                String.valueOf(presupuestoTotal - gastoOficial));
+
+        registrar(agente, "resultado_presupuestario", "ejr",
+                String.valueOf(ejrOficial));
+
+        registrar(agente, "urna_cerrada",
+                "proyectos_financiados", resultadoOficial);
+
+        estadoFinal.set("cerrada");
+        resultadoOut.set(resultadoOficial);
+    }
+
+    // El secretario recupera el resultado como lista de proyectos
+    @OPERATION
+    void obtenerResultadoPresupuestario(
+            OpFeedbackParam<Object[]> financiadosOut,
+            OpFeedbackParam<Integer> gastoOut,
+            OpFeedbackParam<String> ejrOut) {
+
+        if (!"secretario".equals(getCurrentOpAgentId().getAgentName())
+                || !esPresupuestaria() || !"CERRADA".equals(estado)) {
+
+            failed("Resultado presupuestario no disponible");
+            return;
+        }
+
+        financiadosOut.set(financiadosOficiales.toArray(new Object[0]));
+        gastoOut.set(gastoOficial);
+        ejrOut.set(String.valueOf(ejrOficial));
+    }
+
     // Solo el secretario puede configurar las estrategias antes de abrir la urna
     @OPERATION
     void configurarEstrategia(
@@ -268,6 +407,13 @@ public class UrnaElectoral extends Artifact {
                 && !"sincera".equals(objetivo)) {
 
             respuesta.set("rechazado:dictadura_sincera");
+            return;
+        }
+
+        // En presupuesto solo se permite la estrategia sincera
+        if (esPresupuestaria() && !"sincera".equals(objetivo)) {
+
+            respuesta.set("rechazado:presupuesto_sincero");
             return;
         }
 

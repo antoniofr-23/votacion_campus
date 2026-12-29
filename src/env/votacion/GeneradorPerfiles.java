@@ -166,6 +166,97 @@ public class GeneradorPerfiles extends Artifact {
         desempateOut.set(desempate.toArray(new Object[0]));
     }
 
+    // Escenario presupuestario fijo de la tabla 5
+    @OPERATION
+    void prepararEleccionPresupuestaria(
+            String id, long seed, String reglaElegida,
+            OpFeedbackParam<Object[]> censoOut,
+            OpFeedbackParam<Object[]> proyectosOut,
+            OpFeedbackParam<Object[]> desempateOut,
+            OpFeedbackParam<Object[]> costesOut,
+            OpFeedbackParam<Integer> presupuestoOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!"secretario".equals(agente)) {
+            failed("Solo el secretario puede preparar la eleccion.");
+            return;
+        }
+
+        if (!"voraz".equals(reglaElegida) && !"mes".equals(reglaElegida)) {
+            failed("Regla presupuestaria invalida");
+            return;
+        }
+
+        preparado = false;
+        idEleccion = id;
+        semilla = seed;
+        regla = reglaElegida;
+
+        censo = List.of("votante1", "votante2", "votante3",
+                "votante4", "votante5");
+
+        proyectos = List.of("biblioteca", "sala_estudio", "bicicletas");
+
+        desempate = new ArrayList<>(proyectos);
+
+        Map<String, Integer> costes = new LinkedHashMap<>();
+
+        costes.put("biblioteca", 40);
+        costes.put("sala_estudio", 15);
+        costes.put("bicicletas", 20);
+
+        int presupuesto = 60;
+
+        preferencias.clear();
+        papeletasSinceras.clear();
+
+        // En presupuesto las preferencias verdaderas son aprobaciones
+        for (int i = 0; i < censo.size(); i++) {
+
+            List<String> aprobados = i < 3
+                    ? List.of("biblioteca", "sala_estudio")
+                    : List.of("bicicletas");
+
+            preferencias.put(censo.get(i), aprobados);
+            papeletasSinceras.put(censo.get(i), aprobados);
+        }
+
+        try {
+
+            execLinkedOp("out-recolector", "iniciarEjecucion",
+                    idEleccion, semilla,
+                    "regla=" + regla + ";modelo=tabla5"
+                    + ";n=5;m=3;objetivo=sincera;informacion=ninguna"
+                    + ";presupuesto=" + presupuesto + ";costes=" + costes
+                    + ";desempate=" + desempate);
+
+            execLinkedOp("out-urna", "configurarUrnaPresupuestaria",
+                    idEleccion, regla, new ArrayList<>(censo),
+                    new ArrayList<>(proyectos), new ArrayList<>(desempate),
+                    new LinkedHashMap<>(papeletasSinceras), semilla,
+                    costes, presupuesto);
+
+            execLinkedOp("out-recolector", "registrarEvento",
+                    agente, "eleccion_preparada", "votantes",
+                    String.valueOf(censo.size()));
+
+        } catch (Exception e) {
+            failed("Error al preparar presupuesto: " + e.getMessage());
+            return;
+        }
+
+        preparado = true;
+
+        censoOut.set(censo.toArray(new Object[0]));
+        proyectosOut.set(proyectos.toArray(new Object[0]));
+        desempateOut.set(desempate.toArray(new Object[0]));
+
+        // Los costes siguen el mismo orden que la lista de proyectos
+        costesOut.set(proyectos.stream().map(costes::get).toArray());
+        presupuestoOut.set(presupuesto);
+    }
+
     // Cada votante pide unicamente SU propia preferencia verdadera
     @OPERATION
     void obtenerMiPreferencia(OpFeedbackParam<Object[]> prefOut) {
