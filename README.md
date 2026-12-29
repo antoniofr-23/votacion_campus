@@ -60,6 +60,24 @@ IRV corresponde a la variante de STV con un único ganador.
 
 Los empates se resuelven mediante un orden de prioridad fijo, definido antes de la elección.
 
+## Presupuesto participativo
+
+El sistema permite seleccionar varios proyectos sujetos a un presupuesto limitado mediante dos reglas:
+
+- **Voraz:** selecciona proyectos según el número de aprobaciones, respetando el presupuesto y el orden de desempate.
+- **MES (Method of Equal Shares):** distribuye inicialmente el presupuesto a partes iguales entre los votantes y financia proyectos mediante las aportaciones de sus partidarios.
+
+También se implementa un verificador exacto de EJR (representación justificada extendida), que permite identificar contraejemplos cuando una selección incumple esta propiedad.
+
+Los escenarios presupuestarios reproducen la tabla 5 de la memoria:
+
+| Escenario | Proyectos financiados | Gasto | Sobrante | EJR |
+|---|---|---:|---:|---|
+| presupuesto_voraz | Biblioteca y sala de estudio | 55 | 5 | No |
+| presupuesto_mes | Sala de estudio y bicicletas | 35 | 25 | Sí |
+
+Ambos escenarios utilizan cinco votantes sinceros, tres proyectos y un presupuesto de 60 unidades.
+
 ## Estrategias de los votantes
 
 - **Sincera:** el agente emite la papeleta correspondiente a sus preferencias verdaderas.
@@ -152,8 +170,39 @@ Incluyen 15 comprobaciones de resultados conocidos, empates, ciclos de Condorcet
 ```powershell
 .\gradlew.bat -q --console=plain pruebasEstrategias
 ```
-
 Incluyen 16 comprobaciones sobre generación de candidatas, reproducibilidad, información completa y parcial y objetivos estratégicos.
+
+### Pruebas presupuestarias
+
+```powershell
+.\gradlew.bat -q --console=plain pruebasPresupuesto
+```
+
+Incluyen 24 comprobaciones sobre las reglas voraz y MES y la verificación de EJR.
+
+### Pruebas de axiomas
+
+```powershell
+.\gradlew.bat -q --console=plain pruebasAxiomas
+```
+
+Incluyen 25 comprobaciones sobre los axiomas electorales y los órdenes sociales.
+
+### Pruebas de métricas
+
+```powershell
+.\gradlew.bat -q --console=plain pruebasMetricas
+```
+
+Incluyen 28 comprobaciones sobre satisfacción, bienestar, distorsión y comportamiento estratégico.
+
+### Ejecución conjunta de las pruebas Java
+
+```powershell
+.\gradlew.bat -q --console=plain pruebasReglas pruebasEstrategias pruebasPresupuesto pruebasAxiomas pruebasMetricas
+```
+
+En total se realizan 108 comprobaciones Java.
 
 En Linux y macOS se pueden ejecutar las mismas tareas sustituyendo `.\gradlew.bat` por `bash gradlew`.
 
@@ -184,9 +233,73 @@ El campo `tiempo_ciclo` representa actualmente el tiempo transcurrido en miliseg
 
 El valor -1 en `primera_mejora_ns` indica que no se ha encontrado ninguna mejora respecto a la papeleta sincera.
 
-Los bytes registrados corresponden a una estimación del contenido de los mensajes.
+Los bytes registrados se calculan sobre una representación canónica en UTF-8 que incluye el emisor, receptor, performativa, identificador y contenido completo del mensaje. No representan el tráfico real de red.
+
+Las operaciones electorales entre agentes y artefactos se registran mediante eventos separados de solicitud y finalización. Los eventos internos se registran por separado y la finalización de una operación no implica necesariamente su aceptación.
 
 Al repetir un escenario con el mismo identificador se sobrescribe su archivo CSV anterior.
+
+## Métricas adicionales
+
+Para las elecciones con un único ganador:
+
+- Puntuación de Borda normalizada.
+- Bienestar social y bienestar máximo.
+- Distorsión.
+- Cumplimiento del criterio de Condorcet.
+- Ganador de referencia con votación sincera.
+
+Para las elecciones presupuestarias:
+
+- Gasto, sobrante y fracción del presupuesto utilizada.
+- Satisfacción individual y media.
+- Porcentaje de votantes sin cobertura.
+- Exhaustividad de la selección.
+- Cumplimiento de EJR y tiempo de certificación.
+
+Para el comportamiento estratégico:
+
+- Cambio de papeleta y de ganador.
+- Mejora ordinal y variación de utilidad.
+- Amenaza real y bloqueo defensivo.
+- Cambios innecesarios y perjudiciales.
+
+## Análisis de axiomas electorales
+
+Se implementan verificadores de los siguientes axiomas y propiedades:
+
+- Criterio de Condorcet.
+- Monotonía.
+- Independencia de alternativas irrelevantes (IIA).
+- Retirada de alternativas perdedoras.
+- Consistencia.
+
+Cada comprobación devuelve CUMPLE, INCUMPLE o NO_APLICA.
+
+### Ejecución del análisis exhaustivo
+
+```powershell
+.\gradlew.bat -q --console=plain analisisAxiomas
+```
+
+El análisis enumera todos los perfiles ordinales con tres proyectos y entre uno y tres votantes para seis reglas electorales. Las comprobaciones de consistencia combinan electorados disjuntos.
+
+| Indicador | Cantidad |
+|---|---:|
+| Perfiles enumerados | 258 |
+| Comprobaciones totales | 605121 |
+| Comprobaciones aplicables | 120019 |
+| Cumplimientos | 113597 |
+| Incumplimientos | 6422 |
+| No aplicables | 485102 |
+
+Los resultados se almacenan en:
+
+- `resultados/axiomas_perfiles.csv`
+- `resultados/axiomas_casos.csv`
+- `resultados/axiomas_resumen.csv`
+
+El cumplimiento en los perfiles analizados no constituye por sí solo una demostración general del axioma.
 
 ## Limitaciones actuales
 
@@ -196,7 +309,8 @@ Al repetir un escenario con el mismo identificador se sobrescribe su archivo CSV
 - La aprobación utiliza una enumeración exhaustiva de subconjuntos para el rango de alternativas soportado.
 - La dictadura se utiliza únicamente como referencia sincera.
 - Las pruebas funcionales no sustituyen los experimentos estadísticos con múltiples perfiles y semillas.
-- La selección presupuestaria, los criterios de proporcionalidad y el análisis experimental general quedan pendientes de integración.
+- El análisis exhaustivo de axiomas se limita a perfiles ordinales pequeños.
+- Quedan pendientes los experimentos estadísticos con electorados mayores, diferentes culturas de preferencias y múltiples semillas.
 
 ## Estructura del proyecto
 
@@ -219,6 +333,13 @@ votacion_campus/
 │   │       ├── UrnaElectoral.java
 │   │       ├── Recolector.java
 │   │       ├── ReglasVotacion.java
+│   │       ├── ReglasPresupuestarias.java
+│   │       ├── AxiomasElectorales.java
+│   │       ├── AnalisisAxiomas.java
+│   │       ├── MetricasElectorales.java
+│   │       ├── PruebasPresupuesto.java
+│   │       ├── PruebasAxiomas.java
+│   │       ├── PruebasMetricas.java
 │   │       ├── EstrategiasVotacion.java
 │   │       ├── PruebasReglas.java
 │   │       ├── PruebasEstrategias.java
