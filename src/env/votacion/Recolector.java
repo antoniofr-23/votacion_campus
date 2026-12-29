@@ -47,12 +47,23 @@ public class Recolector extends Artifact {
         escribirFila(agente, evento, metrica, valor);
     }
 
-    // Operacion para que los agentes registren mensajes directos y sus bytes UTF-8
+    // Registra mensajes directos con su contenido completo en UTF-8
     @OPERATION
-    void registrarMensaje(String emisor, String receptor, String performativa, String id, String contenido) {
-        String canonico = emisor + "|" + receptor + "|" + performativa + "|" + id + "|" + contenido;
+    void registrarMensaje(
+            String emisor,
+            String receptor,
+            String performativa,
+            String id,
+            String tipo,
+            String contenido) {
+
+        String canonico = emisor + "|" + receptor + "|"
+                + performativa + "|" + id + "|" + contenido;
+
         int bytes = canonico.getBytes(StandardCharsets.UTF_8).length;
-        escribirFila(emisor, "mensaje_" + contenido, "bytes_utf8", String.valueOf(bytes));
+
+        escribirFila(emisor, "mensaje_" + tipo,
+                "bytes_utf8", String.valueOf(bytes));
     }
 
     // Registra las metricas de la busqueda estrategica de un votante

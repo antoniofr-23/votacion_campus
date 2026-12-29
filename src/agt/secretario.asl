@@ -76,32 +76,44 @@
            .print("Urna abierta. Enviando convocatoria a los votantes...");
 
            // 5. Enviar convocatoria a cada votante del censo
-           for ( .member(V, Censo) ) {
+            for ( .member(V, Censo) ) {
 
-               .term2string(Agente, V);
+                .term2string(Agente, V);
 
-               if (modalidad_presupuestaria(Id)) {
+                if (modalidad_presupuestaria(Id)) {
 
-                   ?condiciones_presupuesto_actual(Id, Costes, Presupuesto);
+                    ?condiciones_presupuesto_actual(Id, Costes, Presupuesto);
 
-                   .send(Agente, tell, convocatoria(Id,
-                       condiciones_presupuestarias(
-                           Regla, Proyectos, Desempate, Costes, Presupuesto)));
+                    Mensaje = convocatoria(Id,
+                        condiciones_presupuestarias(
+                            Regla, Proyectos, Desempate, Costes, Presupuesto));
 
-               } else {
+                    .send(Agente, tell, Mensaje);
 
-                   .send(Agente, tell, convocatoria(Id,
-                       condiciones(Regla, Proyectos, Desempate)));
-               };
+                    .term2string(Mensaje, Contenido);
 
-               registrarMensaje("secretario", V, "tell", Id, "convocatoria");
-           };
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "convocatoria", Contenido);
 
-           // 6. Lanzar en paralelo el control de plazo vencido
-           !!vigilar_plazo(Id, PlazoMs);
-       } else {
-           .print("Error al abrir la urna: ", RespAbrir);
-       }.
+                } else {
+
+                    Mensaje = convocatoria(Id,
+                        condiciones(Regla, Proyectos, Desempate));
+
+                    .send(Agente, tell, Mensaje);
+
+                    .term2string(Mensaje, Contenido);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "convocatoria", Contenido);
+                };
+            };
+
+            // 6. Lanzar en paralelo el control de plazo vencido
+            !!vigilar_plazo(Id, PlazoMs);
+            } else {
+                .print("Error al abrir la urna: ", RespAbrir);
+            }.
 
 // Recibir acuse de recepcion sin duplicar
 +recepcion_confirmada(Id)[source(V)] : not acuse_recibido(Id, V)
@@ -163,8 +175,14 @@
                for ( .member(V, Censo) ) {
 
                    .term2string(Agente, V);
-                   .send(Agente, tell, resultado(Id, Resultado));
-                   registrarMensaje("secretario", V, "tell", Id, "resultado");
+                    MensajeResultado = resultado(Id, Resultado);
+
+                    .send(Agente, tell, MensajeResultado);
+
+                    .term2string(MensajeResultado, ContenidoResultado);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "resultado", ContenidoResultado);
                };
            };
 
@@ -180,8 +198,14 @@
                for ( .member(V, Censo) ) {
 
                    .term2string(Agente, V);
-                   .send(Agente, tell, incompleta(Id, Resultado));
-                   registrarMensaje("secretario", V, "tell", Id, "incompleta");
+                    MensajeIncompleta = incompleta(Id, Resultado);
+
+                    .send(Agente, tell, MensajeIncompleta);
+
+                    .term2string(MensajeIncompleta, ContenidoIncompleta);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "incompleta", ContenidoIncompleta);
                };
 
            } else {
@@ -222,11 +246,15 @@
 
            .term2string(Agente, V);
 
-           .send(Agente, tell,
-               resultado_presupuestario(Id, Financiados, Gasto, EJR));
+            MensajePresupuesto =
+                resultado_presupuestario(Id, Financiados, Gasto, EJR);
 
-           registrarMensaje("secretario", V, "tell",
-               Id, "resultado_presupuestario");
+            .send(Agente, tell, MensajePresupuesto);
+
+            .term2string(MensajePresupuesto, ContenidoPresupuesto);
+
+            registrarMensaje("secretario", V, "tell",
+                Id, "resultado_presupuestario", ContenidoPresupuesto);
        }.
 
 { include("$jacamo/templates/common-cartago.asl") }

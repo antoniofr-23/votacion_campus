@@ -161,6 +161,8 @@ public class GeneradorPerfiles extends Artifact {
                     + ";n=" + censo.size()
                     + ";m=" + proyectos.size());
 
+            registrarOperacion("prepararEleccionConProyectos", "solicitud");
+
             // 2. Enviar configuracion y perfil sincero a UrnaElectoral
             execLinkedOp("out-urna", "configurarUrna",
                     idEleccion, regla, new ArrayList<>(censo),
@@ -184,6 +186,7 @@ public class GeneradorPerfiles extends Artifact {
         censoOut.set(censo.toArray(new Object[0]));
         proyectosOut.set(proyectos.toArray(new Object[0]));
         desempateOut.set(desempate.toArray(new Object[0]));
+        registrarOperacion("prepararEleccionConProyectos", "finalizacion");
     }
 
     // Escenario presupuestario fijo de la tabla 5
@@ -252,6 +255,8 @@ public class GeneradorPerfiles extends Artifact {
                     + ";presupuesto=" + presupuesto + ";costes=" + costes
                     + ";desempate=" + desempate);
 
+            registrarOperacion("prepararEleccionPresupuestaria", "solicitud");
+
             execLinkedOp("out-urna", "configurarUrnaPresupuestaria",
                     idEleccion, regla, new ArrayList<>(censo),
                     new ArrayList<>(proyectos), new ArrayList<>(desempate),
@@ -276,45 +281,76 @@ public class GeneradorPerfiles extends Artifact {
         // Los costes siguen el mismo orden que la lista de proyectos
         costesOut.set(proyectos.stream().map(costes::get).toArray());
         presupuestoOut.set(presupuesto);
+        registrarOperacion("prepararEleccionPresupuestaria", "finalizacion");
     }
 
     // Cada votante pide unicamente SU propia preferencia verdadera
     @OPERATION
     void obtenerMiPreferencia(OpFeedbackParam<Object[]> prefOut) {
-        String agente = getCurrentOpAgentId().getAgentName();
+        registrarOperacion("obtenerMiPreferencia", "solicitud");
 
-        if (!preparado) {
-            failed("La eleccion aun no esta preparada.");
-            return;
+        try {
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!preparado) {
+                failed("La eleccion aun no esta preparada.");
+                return;
+            }
+
+            List<String> miPref = preferencias.get(agente);
+            if (miPref == null) {
+                failed("El agente " + agente + " no tiene preferencias asignadas.");
+                return;
+            }
+
+            prefOut.set(miPref.toArray(new Object[0]));
+        } finally {
+            registrarOperacion("obtenerMiPreferencia", "finalizacion");
         }
-
-        List<String> miPref = preferencias.get(agente);
-        if (miPref == null) {
-            failed("El agente " + agente + " no tiene preferencias asignadas.");
-            return;
-        }
-
-        prefOut.set(miPref.toArray(new Object[0]));
     }
 
     // Cada agente puede recuperar unicamente su propia papeleta sincera
     @OPERATION
     void obtenerMiPapeletaSincera(OpFeedbackParam<Object[]> papeletaOut) {
+        registrarOperacion("obtenerMiPapeletaSincera", "solicitud");
+
+        try {
+
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!preparado) {
+                failed("La eleccion aun no esta preparada.");
+                return;
+            }
+
+            List<String> papeleta = papeletasSinceras.get(agente);
+
+            if (papeleta == null) {
+                failed("El agente no tiene una papeleta asignada.");
+                return;
+            }
+
+            papeletaOut.set(papeleta.toArray(new Object[0]));
+        } finally {
+            registrarOperacion("obtenerMiPapeletaSincera", "finalizacion");
+        }
+    }
+
+    // Registra las operaciones entre agentes y el generador
+    private void registrarOperacion(String operacion, String fase) {
 
         String agente = getCurrentOpAgentId().getAgentName();
 
-        if (!preparado) {
-            failed("La eleccion aun no esta preparada.");
-            return;
+        try {
+
+            execLinkedOp("out-recolector", "registrarEvento",
+                    agente, "operacion_" + fase,
+                    "generador." + operacion, "1");
+
+        } catch (Exception e) {
+
+            System.err.println("Error registrando operacion: " + e.getMessage());
         }
-
-        List<String> papeleta = papeletasSinceras.get(agente);
-
-        if (papeleta == null) {
-            failed("El agente no tiene una papeleta asignada.");
-            return;
-        }
-
-        papeletaOut.set(papeleta.toArray(new Object[0]));
     }
+
 }

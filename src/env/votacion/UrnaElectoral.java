@@ -180,156 +180,174 @@ public class UrnaElectoral extends Artifact {
     // Solo el secretario puede abrir la urna
     @OPERATION
     void abrirUrna(int plazoMs, OpFeedbackParam<String> respuesta) {
-        String agente = getCurrentOpAgentId().getAgentName();
-        if (!"secretario".equals(agente)) {
-            registrar(agente, "permiso_denegado", "accion", "abrirUrna");
-            respuesta.set("rechazado:no_autorizado");
-            return;
-        }
-        if (!"CONFIGURADA".equals(estado)) {
-            respuesta.set("rechazado:estado_invalido");
-            return;
-        }
+        registrarOperacion("abrirUrna", "solicitud");
 
-        this.horaLimiteMs = System.currentTimeMillis() + plazoMs;
-        this.estado = "ABIERTA";
-        getObsProperty("estado_urna").updateValue(estado);
+        try {
+            String agente = getCurrentOpAgentId().getAgentName();
+            if (!"secretario".equals(agente)) {
+                registrar(agente, "permiso_denegado", "accion", "abrirUrna");
+                respuesta.set("rechazado:no_autorizado");
+                return;
+            }
+            if (!"CONFIGURADA".equals(estado)) {
+                respuesta.set("rechazado:estado_invalido");
+                return;
+            }
 
-        registrar(agente, "urna_abierta", "plazo_ms", String.valueOf(plazoMs));
-        respuesta.set("ok");
+            this.horaLimiteMs = System.currentTimeMillis() + plazoMs;
+            this.estado = "ABIERTA";
+            getObsProperty("estado_urna").updateValue(estado);
+
+            registrar(agente, "urna_abierta", "plazo_ms", String.valueOf(plazoMs));
+            respuesta.set("ok");
+        } finally {
+            registrarOperacion("abrirUrna", "finalizacion");
+        }
     }
 
     // Solo votantes del censo pueden depositar una unica papeleta mientras este abierta
     @OPERATION
     void depositarVoto(Object[] papeletaRaw, OpFeedbackParam<String> respuesta) {
-        String agente = getCurrentOpAgentId().getAgentName();
+        registrarOperacion("depositarVoto", "solicitud");
 
-        if (!censo.contains(agente)) {
-            registrar(agente, "permiso_denegado", "accion", "depositarVoto");
-            respuesta.set("rechazado:no_autorizado");
-            return;
+        try {
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!censo.contains(agente)) {
+                registrar(agente, "permiso_denegado", "accion", "depositarVoto");
+                respuesta.set("rechazado:no_autorizado");
+                return;
+            }
+            if (!"ABIERTA".equals(estado)) {
+                registrar(agente, "voto_rechazado", "motivo", "urna_no_abierta");
+                respuesta.set("rechazado:urna_no_abierta");
+                return;
+            }
+            if (System.currentTimeMillis() > horaLimiteMs) {
+                registrar(agente, "voto_rechazado", "motivo", "plazo_vencido");
+                respuesta.set("rechazado:plazo_vencido");
+                return;
+            }
+            if (papeletas.containsKey(agente)) {
+                registrar(agente, "voto_rechazado", "motivo", "voto_duplicado");
+                respuesta.set("rechazado:voto_duplicado");
+                return;
+            }
+
+            // Convertimos la lista recibida de Jason y validamos su formato
+            List<String> papeleta = new ArrayList<>();
+            for (Object elem : papeletaRaw) {
+                papeleta.add(elem.toString().replace("\"", ""));
+            }
+
+            Set<String> unicos = new HashSet<>(papeleta);
+
+            // Comprobamos que no haya proyectos repetidos ni desconocidos
+            boolean subconjuntoValido =
+                    unicos.size() == papeleta.size()
+                    && proyectos.containsAll(unicos);
+
+            // Un orden completo debe contener todos los proyectos
+            boolean ordenCompleto =
+                    subconjuntoValido && papeleta.size() == proyectos.size();
+
+            // Validamos el formato segun la regla electoral
+            boolean formatoValido = switch (regla.toLowerCase(Locale.ROOT)) {
+
+                case "aprobacion", "voraz", "mes" -> subconjuntoValido;
+
+                case "pluralidad" ->
+                        subconjuntoValido && (papeleta.size() == 1 || ordenCompleto);
+
+                default -> ordenCompleto;
+            };
+
+            if (!formatoValido) {
+                registrar(agente, "voto_rechazado", "motivo", "formato_invalido");
+                respuesta.set("rechazado:formato_invalido");
+                return;
+            }
+
+            // En pluralidad conservamos unicamente la primera opcion
+            if ("pluralidad".equalsIgnoreCase(regla)) {
+                papeleta = new ArrayList<>(List.of(papeleta.get(0)));
+            }
+
+            papeletas.put(agente, papeleta);
+            getObsProperty("votos_recibidos").updateValue(papeletas.size());
+
+            registrar(agente, "voto_aceptado", "votos_totales", String.valueOf(papeletas.size()));
+            respuesta.set("aceptado");
+        } finally {
+            registrarOperacion("depositarVoto", "finalizacion");
         }
-        if (!"ABIERTA".equals(estado)) {
-            registrar(agente, "voto_rechazado", "motivo", "urna_no_abierta");
-            respuesta.set("rechazado:urna_no_abierta");
-            return;
-        }
-        if (System.currentTimeMillis() > horaLimiteMs) {
-            registrar(agente, "voto_rechazado", "motivo", "plazo_vencido");
-            respuesta.set("rechazado:plazo_vencido");
-            return;
-        }
-        if (papeletas.containsKey(agente)) {
-            registrar(agente, "voto_rechazado", "motivo", "voto_duplicado");
-            respuesta.set("rechazado:voto_duplicado");
-            return;
-        }
-
-        // Convertimos la lista recibida de Jason y validamos su formato
-        List<String> papeleta = new ArrayList<>();
-        for (Object elem : papeletaRaw) {
-            papeleta.add(elem.toString().replace("\"", ""));
-        }
-
-        Set<String> unicos = new HashSet<>(papeleta);
-
-        // Comprobamos que no haya proyectos repetidos ni desconocidos
-        boolean subconjuntoValido =
-                unicos.size() == papeleta.size()
-                && proyectos.containsAll(unicos);
-
-        // Un orden completo debe contener todos los proyectos
-        boolean ordenCompleto =
-                subconjuntoValido && papeleta.size() == proyectos.size();
-
-        // Validamos el formato segun la regla electoral
-        boolean formatoValido = switch (regla.toLowerCase(Locale.ROOT)) {
-
-            case "aprobacion", "voraz", "mes" -> subconjuntoValido;
-
-            case "pluralidad" ->
-                    subconjuntoValido && (papeleta.size() == 1 || ordenCompleto);
-
-            default -> ordenCompleto;
-        };
-
-        if (!formatoValido) {
-            registrar(agente, "voto_rechazado", "motivo", "formato_invalido");
-            respuesta.set("rechazado:formato_invalido");
-            return;
-        }
-
-        // En pluralidad conservamos unicamente la primera opcion
-        if ("pluralidad".equalsIgnoreCase(regla)) {
-            papeleta = new ArrayList<>(List.of(papeleta.get(0)));
-        }
-
-        papeletas.put(agente, papeleta);
-        getObsProperty("votos_recibidos").updateValue(papeletas.size());
-
-        registrar(agente, "voto_aceptado", "votos_totales", String.valueOf(papeletas.size()));
-        respuesta.set("aceptado");
     }
 
     // Solo el secretario puede cerrar la urna
     @OPERATION
     void cerrarUrna(OpFeedbackParam<String> estadoFinal, OpFeedbackParam<String> resultadoOut) {
-        String agente = getCurrentOpAgentId().getAgentName();
-        if (!"secretario".equals(agente)) {
-            registrar(agente, "permiso_denegado", "accion", "cerrarUrna");
-            estadoFinal.set("rechazado:no_autorizado");
-            resultadoOut.set("ninguno");
-            return;
-        }
-        if (!"ABIERTA".equals(estado)) {
-            estadoFinal.set("rechazado:urna_no_abierta");
-            resultadoOut.set(resultadoOficial);
-            return;
-        }
+        registrarOperacion("cerrarUrna", "solicitud");
 
-        // Si estan todos los votos, cerramos y hacemos el recuento
-        if (papeletas.size() == censo.size()) {
-
-            if (esPresupuestaria()) {
-                cerrarPresupuesto(agente, estadoFinal, resultadoOut);
+        try {
+            String agente = getCurrentOpAgentId().getAgentName();
+            if (!"secretario".equals(agente)) {
+                registrar(agente, "permiso_denegado", "accion", "cerrarUrna");
+                estadoFinal.set("rechazado:no_autorizado");
+                resultadoOut.set("ninguno");
+                return;
+            }
+            if (!"ABIERTA".equals(estado)) {
+                estadoFinal.set("rechazado:urna_no_abierta");
+                resultadoOut.set(resultadoOficial);
                 return;
             }
 
-            long inicioNs = System.nanoTime();
-            String ganador = ReglasVotacion.calcularGanador(regla, papeletas, proyectos, desempate);
-            long duracionNs = System.nanoTime() - inicioNs;
+            // Si estan todos los votos, cerramos y hacemos el recuento
+            if (papeletas.size() == censo.size()) {
 
-            this.estado = "CERRADA";
-            this.resultadoOficial = ganador;
-            getObsProperty("estado_urna").updateValue(estado);
-            getObsProperty("resultado_oficial").updateValue(resultadoOficial);
+                if (esPresupuestaria()) {
+                    cerrarPresupuesto(agente, estadoFinal, resultadoOut);
+                    return;
+                }
 
-            registrar(agente, "recuento_completado", "duracion_ns", String.valueOf(duracionNs));
-            registrar(agente, "urna_cerrada", "ganador", ganador);
-            registrarMetricasPrioridad(agente, ganador);
+                long inicioNs = System.nanoTime();
+                String ganador = ReglasVotacion.calcularGanador(regla, papeletas, proyectos, desempate);
+                long duracionNs = System.nanoTime() - inicioNs;
 
-            estadoFinal.set("cerrada");
-            resultadoOut.set(ganador);
-            return;
+                this.estado = "CERRADA";
+                this.resultadoOficial = ganador;
+                getObsProperty("estado_urna").updateValue(estado);
+                getObsProperty("resultado_oficial").updateValue(resultadoOficial);
+
+                registrar(agente, "recuento_completado", "duracion_ns", String.valueOf(duracionNs));
+                registrar(agente, "urna_cerrada", "ganador", ganador);
+                registrarMetricasPrioridad(agente, ganador);
+
+                estadoFinal.set("cerrada");
+                resultadoOut.set(ganador);
+                return;
+            }
+
+            // Si faltan votos y ya vencio el plazo -> eleccion INCOMPLETA
+            if (System.currentTimeMillis() >= horaLimiteMs) {
+                this.estado = "INCOMPLETA";
+                this.resultadoOficial = "ninguno";
+                getObsProperty("estado_urna").updateValue(estado);
+                getObsProperty("resultado_oficial").updateValue(resultadoOficial);
+
+                registrar(agente, "eleccion_incompleta", "votos_recibidos", String.valueOf(papeletas.size()));
+                estadoFinal.set("incompleta");
+                resultadoOut.set("plazo_vencido");
+                return;
+            }
+
+            // Si faltan votos y aun no vence el plazo -> rechazar cierre prematuro
+            registrar(agente, "cierre_rechazado", "motivo", "faltan_votos");
+            estadoFinal.set("rechazado:faltan_votos");
+            resultadoOut.set("ninguno");
+        } finally {
+            registrarOperacion("cerrarUrna", "finalizacion");
         }
-
-        // Si faltan votos y ya vencio el plazo -> eleccion INCOMPLETA
-        if (System.currentTimeMillis() >= horaLimiteMs) {
-            this.estado = "INCOMPLETA";
-            this.resultadoOficial = "ninguno";
-            getObsProperty("estado_urna").updateValue(estado);
-            getObsProperty("resultado_oficial").updateValue(resultadoOficial);
-
-            registrar(agente, "eleccion_incompleta", "votos_recibidos", String.valueOf(papeletas.size()));
-            estadoFinal.set("incompleta");
-            resultadoOut.set("plazo_vencido");
-            return;
-        }
-
-        // Si faltan votos y aun no vence el plazo -> rechazar cierre prematuro
-        registrar(agente, "cierre_rechazado", "motivo", "faltan_votos");
-        estadoFinal.set("rechazado:faltan_votos");
-        resultadoOut.set("ninguno");
     }
 
     // Evalua el resultado oficial sobre las preferencias verdaderas
@@ -513,17 +531,23 @@ public class UrnaElectoral extends Artifact {
             OpFeedbackParam<Object[]> financiadosOut,
             OpFeedbackParam<Integer> gastoOut,
             OpFeedbackParam<String> ejrOut) {
+        registrarOperacion("obtenerResultadoPresupuestario", "solicitud");
 
-        if (!"secretario".equals(getCurrentOpAgentId().getAgentName())
-                || !esPresupuestaria() || !"CERRADA".equals(estado)) {
+        try {
 
-            failed("Resultado presupuestario no disponible");
-            return;
+            if (!"secretario".equals(getCurrentOpAgentId().getAgentName())
+                    || !esPresupuestaria() || !"CERRADA".equals(estado)) {
+
+                failed("Resultado presupuestario no disponible");
+                return;
+            }
+
+            financiadosOut.set(financiadosOficiales.toArray(new Object[0]));
+            gastoOut.set(gastoOficial);
+            ejrOut.set(String.valueOf(ejrOficial));
+        } finally {
+            registrarOperacion("obtenerResultadoPresupuestario", "finalizacion");
         }
-
-        financiadosOut.set(financiadosOficiales.toArray(new Object[0]));
-        gastoOut.set(gastoOficial);
-        ejrOut.set(String.valueOf(ejrOficial));
     }
 
     // Solo el secretario puede configurar las estrategias antes de abrir la urna
@@ -533,49 +557,55 @@ public class UrnaElectoral extends Artifact {
             String objetivo,
             String informacion,
             OpFeedbackParam<String> respuesta) {
+        registrarOperacion("configurarEstrategia", "solicitud");
 
-        String agente = getCurrentOpAgentId().getAgentName();
+        try {
 
-        if (!"secretario".equals(agente)
-                || !"CONFIGURADA".equals(estado)
-                || !censo.contains(votante)) {
+            String agente = getCurrentOpAgentId().getAgentName();
 
-            respuesta.set("rechazado:no_autorizado");
-            return;
+            if (!"secretario".equals(agente)
+                    || !"CONFIGURADA".equals(estado)
+                    || !censo.contains(votante)) {
+
+                respuesta.set("rechazado:no_autorizado");
+                return;
+            }
+
+            boolean configuracionValida =
+                    ("sincera".equals(objetivo) && "ninguna".equals(informacion))
+                    || (( "mejora".equals(objetivo) || "defensiva".equals(objetivo))
+                    && ("completa".equals(informacion) || "parcial".equals(informacion)));
+
+            // La dictadura se utiliza como referencia sincera
+            if ("dictadura".equalsIgnoreCase(regla)
+                    && !"sincera".equals(objetivo)) {
+
+                respuesta.set("rechazado:dictadura_sincera");
+                return;
+            }
+
+            // En presupuesto solo se permite la estrategia sincera
+            if (esPresupuestaria() && !"sincera".equals(objetivo)) {
+
+                respuesta.set("rechazado:presupuesto_sincero");
+                return;
+            }
+
+            if (!configuracionValida) {
+                respuesta.set("rechazado:estrategia_invalida");
+                return;
+            }
+
+            objetivos.put(votante, objetivo);
+            nivelesInformacion.put(votante, informacion);
+
+            registrar(votante, "estrategia_configurada",
+                    "estrategia", objetivo + "/" + informacion);
+
+            respuesta.set("ok");
+        } finally {
+            registrarOperacion("configurarEstrategia", "finalizacion");
         }
-
-        boolean configuracionValida =
-                ("sincera".equals(objetivo) && "ninguna".equals(informacion))
-                || (( "mejora".equals(objetivo) || "defensiva".equals(objetivo))
-                && ("completa".equals(informacion) || "parcial".equals(informacion)));
-
-        // La dictadura se utiliza como referencia sincera
-        if ("dictadura".equalsIgnoreCase(regla)
-                && !"sincera".equals(objetivo)) {
-
-            respuesta.set("rechazado:dictadura_sincera");
-            return;
-        }
-
-        // En presupuesto solo se permite la estrategia sincera
-        if (esPresupuestaria() && !"sincera".equals(objetivo)) {
-
-            respuesta.set("rechazado:presupuesto_sincero");
-            return;
-        }
-
-        if (!configuracionValida) {
-            respuesta.set("rechazado:estrategia_invalida");
-            return;
-        }
-
-        objetivos.put(votante, objetivo);
-        nivelesInformacion.put(votante, informacion);
-
-        registrar(votante, "estrategia_configurada",
-                "estrategia", objetivo + "/" + informacion);
-
-        respuesta.set("ok");
     }
 
     // Cada votante consulta su propia configuracion estrategica
@@ -583,16 +613,22 @@ public class UrnaElectoral extends Artifact {
     void obtenerMiEstrategia(
             OpFeedbackParam<String> objetivoOut,
             OpFeedbackParam<String> informacionOut) {
+        registrarOperacion("obtenerMiEstrategia", "solicitud");
 
-        String agente = getCurrentOpAgentId().getAgentName();
+        try {
 
-        if (!censo.contains(agente) || !"ABIERTA".equals(estado)) {
-            failed("Consulta de estrategia no autorizada");
-            return;
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!censo.contains(agente) || !"ABIERTA".equals(estado)) {
+                failed("Consulta de estrategia no autorizada");
+                return;
+            }
+
+            objetivoOut.set(objetivos.get(agente));
+            informacionOut.set(nivelesInformacion.get(agente));
+        } finally {
+            registrarOperacion("obtenerMiEstrategia", "finalizacion");
         }
-
-        objetivoOut.set(objetivos.get(agente));
-        informacionOut.set(nivelesInformacion.get(agente));
     }
 
     // Devuelve exclusivamente la informacion autorizada para el votante
@@ -600,84 +636,90 @@ public class UrnaElectoral extends Artifact {
     void consultarInformacion(
             OpFeedbackParam<Object[]> perfilOut,
             OpFeedbackParam<Integer> totalOtrosOut) {
+        registrarOperacion("consultarInformacion", "solicitud");
 
-        String agente = getCurrentOpAgentId().getAgentName();
+        try {
 
-        if (!censo.contains(agente)
-                || !"ABIERTA".equals(estado)
-                || System.currentTimeMillis() > horaLimiteMs) {
+            String agente = getCurrentOpAgentId().getAgentName();
 
-            registrar(agente, "consulta_rechazada", "motivo", "no_autorizado");
-            failed("Consulta no autorizada");
-            return;
-        }
+            if (!censo.contains(agente)
+                    || !"ABIERTA".equals(estado)
+                    || System.currentTimeMillis() > horaLimiteMs) {
 
-        String nivel = nivelesInformacion.get(agente);
-
-        if ("ninguna".equals(nivel)) {
-            registrar(agente, "consulta_rechazada", "motivo", "sin_permiso");
-            failed("El votante no tiene permiso para consultar informacion");
-            return;
-        }
-
-        List<String> otros = new ArrayList<>(censo);
-        otros.remove(agente);
-
-        List<List<String>> informacion;
-
-        if ("completa".equals(nivel)) {
-
-            // Devuelve todas las papeletas sinceras excepto la propia
-            informacion = new ArrayList<>();
-
-            for (String votante : otros) {
-                informacion.add(new ArrayList<>(perfilSincero.get(votante)));
+                registrar(agente, "consulta_rechazada", "motivo", "no_autorizado");
+                failed("Consulta no autorizada");
+                return;
             }
 
-        } else {
+            String nivel = nivelesInformacion.get(agente);
 
-            // Generamos un unico sondeo por votante y eleccion
-            if (!sondeos.containsKey(agente)) {
+            if ("ninguna".equals(nivel)) {
+                registrar(agente, "consulta_rechazada", "motivo", "sin_permiso");
+                failed("El votante no tiene permiso para consultar informacion");
+                return;
+            }
 
-                int k = (int) Math.ceil(0.40 * otros.size());
+            List<String> otros = new ArrayList<>(censo);
+            otros.remove(agente);
 
-                // Utilizamos un flujo aleatorio independiente
-                long semillaSondeo = semillaEleccion
-                        ^ 0x517CC1B727220A95L
-                        ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
+            List<List<String>> informacion;
 
-                Collections.shuffle(otros, new Random(semillaSondeo));
+            if ("completa".equals(nivel)) {
 
-                List<List<String>> muestra = new ArrayList<>();
+                // Devuelve todas las papeletas sinceras excepto la propia
+                informacion = new ArrayList<>();
 
-                // Muestreo sin reemplazo y sin identificar a los participantes
-                for (int i = 0; i < k; i++) {
-                    muestra.add(new ArrayList<>(
-                            perfilSincero.get(otros.get(i))));
+                for (String votante : otros) {
+                    informacion.add(new ArrayList<>(perfilSincero.get(votante)));
                 }
 
-                sondeos.put(agente, muestra);
+            } else {
+
+                // Generamos un unico sondeo por votante y eleccion
+                if (!sondeos.containsKey(agente)) {
+
+                    int k = (int) Math.ceil(0.40 * otros.size());
+
+                    // Utilizamos un flujo aleatorio independiente
+                    long semillaSondeo = semillaEleccion
+                            ^ 0x517CC1B727220A95L
+                            ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
+
+                    Collections.shuffle(otros, new Random(semillaSondeo));
+
+                    List<List<String>> muestra = new ArrayList<>();
+
+                    // Muestreo sin reemplazo y sin identificar a los participantes
+                    for (int i = 0; i < k; i++) {
+                        muestra.add(new ArrayList<>(
+                                perfilSincero.get(otros.get(i))));
+                    }
+
+                    sondeos.put(agente, muestra);
+                }
+
+                // Los reintentos devuelven exactamente la misma muestra
+                informacion = sondeos.get(agente);
             }
 
-            // Los reintentos devuelven exactamente la misma muestra
-            informacion = sondeos.get(agente);
+            Object[] resultado = informacion.stream()
+                    .map(lista -> lista.toArray(new Object[0]))
+                    .toArray();
+
+            perfilOut.set(resultado);
+            totalOtrosOut.set(otros.size());
+
+            registrar(agente, "consulta_" + nivel,
+                    "papeletas_recibidas", String.valueOf(informacion.size()));
+
+            int bytes = Arrays.deepToString(resultado)
+                    .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+
+            registrar(agente, "consulta_" + nivel,
+                    "bytes_contenido_utf8", String.valueOf(bytes));
+        } finally {
+            registrarOperacion("consultarInformacion", "finalizacion");
         }
-
-        Object[] resultado = informacion.stream()
-                .map(lista -> lista.toArray(new Object[0]))
-                .toArray();
-
-        perfilOut.set(resultado);
-        totalOtrosOut.set(otros.size());
-
-        registrar(agente, "consulta_" + nivel,
-                "papeletas_recibidas", String.valueOf(informacion.size()));
-
-        int bytes = Arrays.deepToString(resultado)
-                .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
-
-        registrar(agente, "consulta_" + nivel,
-                "bytes_contenido_utf8", String.valueOf(bytes));
     }
 
     // Devuelve semillas independientes para la estimacion y las candidatas
@@ -685,28 +727,43 @@ public class UrnaElectoral extends Artifact {
     void obtenerSemillasBusqueda(
             OpFeedbackParam<String> imputacionOut,
             OpFeedbackParam<String> candidatasOut) {
+        registrarOperacion("obtenerSemillasBusqueda", "solicitud");
+
+        try {
+
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!censo.contains(agente)
+                    || !"ABIERTA".equals(estado)
+                    || "ninguna".equals(nivelesInformacion.get(agente))) {
+
+                failed("Consulta de semillas no autorizada");
+                return;
+            }
+
+            long base = semillaEleccion
+                    ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
+
+            long semillaImputacion =
+                    new Random(base ^ 0xD1B54A32D192ED03L).nextLong();
+
+            long semillaCandidatas =
+                    new Random(base ^ 0x94D049BB133111EBL).nextLong();
+
+            imputacionOut.set(String.valueOf(semillaImputacion));
+            candidatasOut.set(String.valueOf(semillaCandidatas));
+        } finally {
+            registrarOperacion("obtenerSemillasBusqueda", "finalizacion");
+        }
+    }
+
+    // Registra las operaciones entre agentes y la urna
+    private void registrarOperacion(String operacion, String fase) {
 
         String agente = getCurrentOpAgentId().getAgentName();
 
-        if (!censo.contains(agente)
-                || !"ABIERTA".equals(estado)
-                || "ninguna".equals(nivelesInformacion.get(agente))) {
-
-            failed("Consulta de semillas no autorizada");
-            return;
-        }
-
-        long base = semillaEleccion
-                ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
-
-        long semillaImputacion =
-                new Random(base ^ 0xD1B54A32D192ED03L).nextLong();
-
-        long semillaCandidatas =
-                new Random(base ^ 0x94D049BB133111EBL).nextLong();
-
-        imputacionOut.set(String.valueOf(semillaImputacion));
-        candidatasOut.set(String.valueOf(semillaCandidatas));
+        registrar(agente, "operacion_" + fase,
+                "urna." + operacion, "1");
     }
 
     // Metodo auxiliar para enviar eventos al Recolector sin repetir try/catch

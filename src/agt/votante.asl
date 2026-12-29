@@ -5,9 +5,15 @@
        .my_name(Yo);
        .term2string(Yo, YoStr);
 
-       // Confirmar recepcion al secretario
-       .send(secretario, tell, recepcion_confirmada(Id));
-       registrarMensaje(YoStr, "secretario", "tell", Id, "recepcion_confirmada");
+        // Confirmar recepcion al secretario
+        MensajeAcuse = recepcion_confirmada(Id);
+
+        .send(secretario, tell, MensajeAcuse);
+
+        .term2string(MensajeAcuse, ContenidoAcuse);
+
+        registrarMensaje(YoStr, "secretario", "tell",
+            Id, "recepcion_confirmada", ContenidoAcuse);
 
        // Recuperar preferencia verdadera del generador (separada de la papeleta)
        obtenerMiPreferencia(PrefVerdadera);
@@ -37,10 +43,14 @@
        .my_name(Yo);
        .term2string(Yo, YoStr);
 
-       .send(secretario, tell, recepcion_confirmada(Id));
+        MensajeAcuse = recepcion_confirmada(Id);
 
-       registrarMensaje(YoStr, "secretario", "tell",
-           Id, "recepcion_confirmada");
+        .send(secretario, tell, MensajeAcuse);
+
+        .term2string(MensajeAcuse, ContenidoAcuse);
+
+        registrarMensaje(YoStr, "secretario", "tell",
+            Id, "recepcion_confirmada", ContenidoAcuse);
 
        obtenerMiPapeletaSincera(Papeleta);
        +papeleta_decidida(Id, Papeleta);
