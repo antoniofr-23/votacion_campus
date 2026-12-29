@@ -70,6 +70,24 @@ public class PruebasReglas {
         // El ganador coincide con la primera opcion del votante1
         comprobar("dictadura", papeletas, proyectos, desempate, "biblioteca");
 
+        // Comprobamos Kemeny con el perfil original, un empate y un ciclo
+        comprobar("kemeny", papeletas, proyectos, desempate, "bicicletas");
+        comprobar("kemeny", empate, proyectos, desempate, "biblioteca");
+        comprobar("kemeny", ciclo, proyectos, desempate, "biblioteca");
+
+        // Comprobamos tambien el orden completo obtenido por Kemeny
+        List<String> ordenKemeny = ReglasVotacion.calcularOrdenKemeny(
+                papeletas, proyectos, desempate);
+
+        List<String> ordenEsperado = List.of(
+                "bicicletas", "deporte", "biblioteca");
+
+        if (!ordenEsperado.equals(ordenKemeny)) {
+            throw new AssertionError("[FAIL] Orden completo de Kemeny");
+        }
+
+        System.out.println("[PASS] Orden completo de Kemeny: " + ordenKemeny);
+
         System.out.println("Todas las pruebas han pasado correctamente.");
     }
 

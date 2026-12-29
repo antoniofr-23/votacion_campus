@@ -30,6 +30,9 @@ public class ReglasVotacion {
             case "dictadura" ->
                     calcularDictadura(papeletas, proyectos);
 
+            case "kemeny" ->
+                    calcularKemeny(papeletas, proyectos, desempate);
+
             default ->
                     throw new IllegalArgumentException(
                             "Regla no implementada: " + regla);
@@ -254,6 +257,124 @@ public class ReglasVotacion {
         }
 
         return ganador;
+    }
+
+    // Kemeny: el ganador es el primer proyecto del orden optimo
+    public static String calcularKemeny(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        return calcularOrdenKemeny(papeletas, proyectos, desempate).get(0);
+    }
+
+    // Calcula el orden optimo de Kemeny mediante programacion dinamica
+    public static List<String> calcularOrdenKemeny(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        int m = proyectos.size();
+
+        if (m == 0 || m > 20) {
+            throw new IllegalArgumentException(
+                    "Kemeny requiere entre 1 y 20 proyectos");
+        }
+
+        // Ordenamos los proyectos segun la prioridad de desempate tau
+        List<String> orden = new ArrayList<>();
+
+        for (String proyecto : desempate) {
+            if (proyectos.contains(proyecto)) {
+                orden.add(proyecto);
+            }
+        }
+
+        if (orden.size() != m || new HashSet<>(orden).size() != m) {
+            throw new IllegalArgumentException("Desempate invalido");
+        }
+
+        // M[a][b] indica cuantos votantes prefieren a frente a b
+        int[][] M = new int[m][m];
+
+        for (List<String> papeleta : papeletas.values()) {
+
+            for (int a = 0; a < m; a++) {
+
+                for (int b = 0; b < m; b++) {
+
+                    if (a != b &&
+                            papeleta.indexOf(orden.get(a)) <
+                            papeleta.indexOf(orden.get(b))) {
+
+                        M[a][b]++;
+                    }
+                }
+            }
+        }
+
+        // Cada mascara binaria representa un subconjunto de proyectos
+        int totalSubconjuntos = 1 << m;
+
+        // dp guarda la mejor puntuacion posible para cada subconjunto
+        long[] dp = new long[totalSubconjuntos];
+
+        // primero guarda el primer proyecto del orden optimo
+        int[] primero = new int[totalSubconjuntos];
+
+        // El subconjunto vacio tiene puntuacion cero
+        dp[0] = 0;
+
+        // Resolvemos todos los subconjuntos reutilizando resultados anteriores
+        for (int mascara = 1; mascara < totalSubconjuntos; mascara++) {
+
+            long mejorPuntuacion = Long.MIN_VALUE;
+
+            // Probamos cada proyecto del subconjunto como primera opcion
+            for (int a = 0; a < m; a++) {
+
+                if ((mascara & (1 << a)) == 0) {
+                    continue;
+                }
+
+                // Quitamos el proyecto a del subconjunto actual
+                int resto = mascara ^ (1 << a);
+
+                long puntuacion = dp[resto];
+
+                // Sumamos el apoyo de a frente a los proyectos restantes
+                for (int b = 0; b < m; b++) {
+
+                    if ((resto & (1 << b)) != 0) {
+                        puntuacion += M[a][b];
+                    }
+                }
+
+                // Usamos '>' estricto para respetar el desempate tau
+                if (puntuacion > mejorPuntuacion) {
+                    mejorPuntuacion = puntuacion;
+                    primero[mascara] = a;
+                }
+            }
+
+            dp[mascara] = mejorPuntuacion;
+        }
+
+        // Reconstruimos el orden optimo desde el conjunto completo
+        List<String> resultado = new ArrayList<>();
+
+        int mascara = totalSubconjuntos - 1;
+
+        while (mascara != 0) {
+
+            int a = primero[mascara];
+
+            resultado.add(orden.get(a));
+
+            mascara ^= 1 << a;
+        }
+
+        return resultado;
     }
 
     // Metodo auxiliar comun para elegir el ganador aplicando el desempate tau
