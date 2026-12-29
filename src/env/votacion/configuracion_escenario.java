@@ -89,6 +89,15 @@ public class configuracion_escenario extends DefaultInternalAction {
                     new Escenario("prueba_mejora_aprobacion", "aprobacion", 3,
                             "mejora", "completa", "bicicletas");
 
+            // Escenarios presupuestarios de la tabla 5
+            case "presupuesto_voraz" ->
+                    new Escenario("prueba_presupuesto_voraz", "voraz", 3,
+                            "sincera", "ninguna", "biblioteca;sala_estudio");
+
+            case "presupuesto_mes" ->
+                    new Escenario("prueba_presupuesto_mes", "mes", 3,
+                            "sincera", "ninguna", "sala_estudio;bicicletas");
+
             default -> throw new IllegalArgumentException(
                     "Escenario desconocido: " + nombre);
         };

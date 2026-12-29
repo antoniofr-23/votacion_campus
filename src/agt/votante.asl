@@ -5,9 +5,15 @@
        .my_name(Yo);
        .term2string(Yo, YoStr);
 
-       // Confirmar recepcion al secretario
-       .send(secretario, tell, recepcion_confirmada(Id));
-       registrarMensaje(YoStr, "secretario", "tell", Id, "recepcion_confirmada");
+        // Confirmar recepcion al secretario
+        MensajeAcuse = recepcion_confirmada(Id);
+
+        .send(secretario, tell, MensajeAcuse);
+
+        .term2string(MensajeAcuse, ContenidoAcuse);
+
+        registrarMensaje(YoStr, "secretario", "tell",
+            Id, "recepcion_confirmada", ContenidoAcuse);
 
        // Recuperar preferencia verdadera del generador (separada de la papeleta)
        obtenerMiPreferencia(PrefVerdadera);
@@ -23,6 +29,33 @@
 
        // Decidir que papeleta emitir
        !decidir_papeleta(Id, Regla, Proyectos, Desempate).
+
+// En presupuesto solo se emiten aprobaciones sinceras
++convocatoria(Id, condiciones_presupuestarias(
+        Regla, Proyectos, Desempate, Costes, Presupuesto))[source(secretario)]
+    : not participando(Id)
+
+    <- +participando(Id);
+
+       +condiciones_presupuesto(
+           Id, Regla, Proyectos, Desempate, Costes, Presupuesto);
+
+       .my_name(Yo);
+       .term2string(Yo, YoStr);
+
+        MensajeAcuse = recepcion_confirmada(Id);
+
+        .send(secretario, tell, MensajeAcuse);
+
+        .term2string(MensajeAcuse, ContenidoAcuse);
+
+        registrarMensaje(YoStr, "secretario", "tell",
+            Id, "recepcion_confirmada", ContenidoAcuse);
+
+       obtenerMiPapeletaSincera(Papeleta);
+       +papeleta_decidida(Id, Papeleta);
+
+       !emitir_voto(Id).
 
 // Ignorar convocatorias duplicadas
 +convocatoria(Id, _)[source(secretario)] : participando(Id)
@@ -148,6 +181,14 @@
     <- +resultado_recibido(Id, Ganador);
        -participando(Id);
        .print("Resultado recibido (", Id, "): gana ", Ganador).
+
+// Recibir los proyectos financiados en la modalidad presupuestaria
++resultado_presupuestario(Id, Financiados, Gasto, EJR)[source(secretario)]
+    <- +resultado_presupuesto_recibido(Id, Financiados, Gasto, EJR);
+
+       -participando(Id);
+
+       .print("Resultado presupuestario (", Id, "): ", Financiados).
 
 // 5. Recibir aviso de eleccion incompleta
 +incompleta(Id, Motivo)[source(secretario)]

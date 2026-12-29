@@ -236,3 +236,31 @@ task pruebasEstrategias(type: JavaExec, dependsOn: 'classes') {
     mainClass = 'votacion.PruebasEstrategias'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+task pruebasPresupuesto(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba las reglas presupuestarias'
+    mainClass = 'votacion.PruebasPresupuesto'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+task pruebasAxiomas(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba los axiomas electorales'
+    mainClass = 'votacion.PruebasAxiomas'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+task analisisAxiomas(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Analiza exhaustivamente los axiomas electorales'
+    mainClass = 'votacion.AnalisisAxiomas'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+task pruebasMetricas(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba las metricas electorales y presupuestarias'
+    mainClass = 'votacion.PruebasMetricas'
+    classpath = sourceSets.main.runtimeClasspath
+}

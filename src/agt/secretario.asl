@@ -20,10 +20,33 @@
         Semilla = 42;
         PlazoMs = 10000;
 
-       // 3. Pedir al generador que prepare el escenario
-        prepararEleccionConProyectos(
-            Id, Semilla, Regla,
-            NumeroProyectos, Censo, Proyectos, Desempate);
+        // 3. Pedir al generador que prepare el escenario
+        if (Regla == "voraz" | Regla == "mes") {
+
+            prepararEleccionPresupuestaria(
+                Id, Semilla, Regla, Censo, Proyectos,
+                Desempate, Costes, Presupuesto);
+
+            +modalidad_presupuestaria(Id);
+            +condiciones_presupuesto_actual(Id, Costes, Presupuesto);
+            +datos_publicos(Id, Censo, Proyectos, Desempate);
+
+            if (Regla == "voraz") {
+                +presupuesto_esperado(Id, 55, "false");
+            } else {
+                +presupuesto_esperado(Id, 35, "true");
+            };
+
+        } else {
+
+            prepararEleccionConProyectos(
+                Id, Semilla, Regla,
+                NumeroProyectos, Censo, Proyectos, Desempate);
+
+            +datos_publicos(Id, Censo, Proyectos, Desempate);
+        };
+
+        ?datos_publicos(Id, Censo, Proyectos, Desempate);
 
         +eleccion_actual(Id);
         +censo_actual(Censo);
@@ -53,17 +76,44 @@
            .print("Urna abierta. Enviando convocatoria a los votantes...");
 
            // 5. Enviar convocatoria a cada votante del censo
-           for ( .member(V, Censo) ) {
-               .term2string(Agente, V);
-               .send(Agente, tell, convocatoria(Id, condiciones(Regla, Proyectos, Desempate)));
-               registrarMensaje("secretario", V, "tell", Id, "convocatoria");
-           };
+            for ( .member(V, Censo) ) {
 
-           // 6. Lanzar en paralelo el control de plazo vencido
-           !!vigilar_plazo(Id, PlazoMs);
-       } else {
-           .print("Error al abrir la urna: ", RespAbrir);
-       }.
+                .term2string(Agente, V);
+
+                if (modalidad_presupuestaria(Id)) {
+
+                    ?condiciones_presupuesto_actual(Id, Costes, Presupuesto);
+
+                    Mensaje = convocatoria(Id,
+                        condiciones_presupuestarias(
+                            Regla, Proyectos, Desempate, Costes, Presupuesto));
+
+                    .send(Agente, tell, Mensaje);
+
+                    .term2string(Mensaje, Contenido);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "convocatoria", Contenido);
+
+                } else {
+
+                    Mensaje = convocatoria(Id,
+                        condiciones(Regla, Proyectos, Desempate));
+
+                    .send(Agente, tell, Mensaje);
+
+                    .term2string(Mensaje, Contenido);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "convocatoria", Contenido);
+                };
+            };
+
+            // 6. Lanzar en paralelo el control de plazo vencido
+            !!vigilar_plazo(Id, PlazoMs);
+            } else {
+                .print("Error al abrir la urna: ", RespAbrir);
+            }.
 
 // Recibir acuse de recepcion sin duplicar
 +recepcion_confirmada(Id)[source(V)] : not acuse_recibido(Id, V)
@@ -98,35 +148,68 @@
        cerrarUrna(EstadoFinal, Resultado);
 
        if (EstadoFinal == "cerrada") {
+
            -+estado_local(finalizada);
-           .print("=== ELECCION FINALIZADA (", Id, ") -> GANADOR: ", Resultado, " ===");
-           // Comprobamos el ganador obtenido con el esperado para esta prueba
-            ?resultado_esperado(Id, Esperado);
 
-            if (Resultado == Esperado) {
+           if (modalidad_presupuestaria(Id)) {
 
-                .print("[PASS] Escenario ", Id, ": gana ", Resultado);
+               !anunciar_presupuesto(Id, Resultado);
 
-            } else {
-
-                .print("[FAIL] Escenario ", Id,
-                    ": esperado=", Esperado, ", obtenido=", Resultado);
-            };
-           for ( .member(V, Censo) ) {
-               .term2string(Agente, V);
-               .send(Agente, tell, resultado(Id, Resultado));
-               registrarMensaje("secretario", V, "tell", Id, "resultado");
-           };
-       } else {
-           if (EstadoFinal == "incompleta") {
-               -+estado_local(finalizada);
-               .print("=== ELECCION INCOMPLETA (", Id, ") -> MOTIVO: ", Resultado, " ===");
-               for ( .member(V, Censo) ) {
-                   .term2string(Agente, V);
-                   .send(Agente, tell, incompleta(Id, Resultado));
-                   registrarMensaje("secretario", V, "tell", Id, "incompleta");
-               };
            } else {
+
+               .print("=== ELECCION FINALIZADA (", Id,
+                   ") -> GANADOR: ", Resultado, " ===");
+
+               ?resultado_esperado(Id, Esperado);
+
+               if (Resultado == Esperado) {
+
+                   .print("[PASS] Escenario ", Id, ": gana ", Resultado);
+
+               } else {
+
+                   .print("[FAIL] Escenario ", Id,
+                       ": esperado=", Esperado, ", obtenido=", Resultado);
+               };
+
+               for ( .member(V, Censo) ) {
+
+                   .term2string(Agente, V);
+                    MensajeResultado = resultado(Id, Resultado);
+
+                    .send(Agente, tell, MensajeResultado);
+
+                    .term2string(MensajeResultado, ContenidoResultado);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "resultado", ContenidoResultado);
+               };
+           };
+
+       } else {
+
+           if (EstadoFinal == "incompleta") {
+
+               -+estado_local(finalizada);
+
+               .print("=== ELECCION INCOMPLETA (", Id,
+                   ") -> MOTIVO: ", Resultado, " ===");
+
+               for ( .member(V, Censo) ) {
+
+                   .term2string(Agente, V);
+                    MensajeIncompleta = incompleta(Id, Resultado);
+
+                    .send(Agente, tell, MensajeIncompleta);
+
+                    .term2string(MensajeIncompleta, ContenidoIncompleta);
+
+                    registrarMensaje("secretario", V, "tell",
+                        Id, "incompleta", ContenidoIncompleta);
+               };
+
+           } else {
+
                .print("Cierre rechazado por la urna: ", EstadoFinal);
                -+estado_local(abierta);
            }
@@ -134,6 +217,45 @@
 
 +!cerrar_y_anunciar(_)
     <- true.
+
+// Anunciar la seleccion presupuestaria y comprobar el caso B7
++!anunciar_presupuesto(Id, Resultado)
+    : censo_actual(Censo)
+      & resultado_esperado(Id, Esperado)
+      & presupuesto_esperado(Id, GastoEsperado, EJREsperado)
+
+    <- obtenerResultadoPresupuestario(Financiados, Gasto, EJR);
+
+       .print("=== PRESUPUESTO FINALIZADO (", Id, ") ===");
+       .print("Proyectos financiados: ", Financiados);
+       .print("Gasto: ", Gasto);
+       .print("Cumple EJR: ", EJR);
+
+       if (Resultado == Esperado
+           & Gasto == GastoEsperado
+           & EJR == EJREsperado) {
+
+           .print("[PASS] B7: ", Id, ", gasto=", Gasto, ", EJR=", EJR);
+
+       } else {
+
+           .print("[FAIL] B7: ", Id);
+       };
+
+       for (.member(V, Censo)) {
+
+           .term2string(Agente, V);
+
+            MensajePresupuesto =
+                resultado_presupuestario(Id, Financiados, Gasto, EJR);
+
+            .send(Agente, tell, MensajePresupuesto);
+
+            .term2string(MensajePresupuesto, ContenidoPresupuesto);
+
+            registrarMensaje("secretario", V, "tell",
+                Id, "resultado_presupuestario", ContenidoPresupuesto);
+       }.
 
 { include("$jacamo/templates/common-cartago.asl") }
 { include("$jacamo/templates/common-moise.asl") }

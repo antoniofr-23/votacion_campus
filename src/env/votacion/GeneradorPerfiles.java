@@ -18,6 +18,8 @@ public class GeneradorPerfiles extends Artifact {
     private List<String> proyectos;
     private List<String> desempate;
     private Map<String, List<String>> preferencias;
+    private Map<String, Map<String, Double>> utilidades =
+        new LinkedHashMap<>();
     private Map<String, List<String>> papeletasSinceras;
     private boolean preparado = false;
 
@@ -105,32 +107,44 @@ public class GeneradorPerfiles extends Artifact {
             return;
         }
 
-        // Generamos las papeletas sinceras segun la regla electoral
+        // Generamos utilidades verdaderas y papeletas sinceras
         papeletasSinceras.clear();
+        utilidades.clear();
 
         for (int i = 0; i < censo.size(); i++) {
 
             String votante = censo.get(i);
             List<String> preferencia = preferencias.get(votante);
 
+            // Misma semilla de utilidades independientemente de la regla
+            Random aleatorio = new Random(
+                    semilla ^ (0x9E3779B97F4A7C15L * (i + 1)));
+
+            Map<String, Double> valores =
+                    MetricasElectorales.generarUtilidades(preferencia, aleatorio);
+
+            utilidades.put(votante, valores);
+
             if ("aprobacion".equalsIgnoreCase(regla)) {
 
-                // Semilla reproducible e independiente para cada votante
-                Random aleatorio = new Random(
-                        semilla ^ (0x9E3779B97F4A7C15L * (i + 1)));
+                List<String> aprobados = new ArrayList<>();
 
-                papeletasSinceras.put(votante,
-                        generarAprobaciones(preferencia, aleatorio));
+                for (String proyecto : preferencia) {
+
+                    if (valores.get(proyecto) >= 0.5) {
+                        aprobados.add(proyecto);
+                    }
+                }
+
+                papeletasSinceras.put(votante, aprobados);
 
             } else if ("pluralidad".equalsIgnoreCase(regla)) {
 
-                // En pluralidad solo se necesita la primera opcion
                 papeletasSinceras.put(votante,
                         List.of(preferencia.get(0)));
 
             } else {
 
-                // Las demas reglas utilizan el orden completo
                 papeletasSinceras.put(votante,
                         new ArrayList<>(preferencia));
             }
@@ -147,11 +161,19 @@ public class GeneradorPerfiles extends Artifact {
                     + ";n=" + censo.size()
                     + ";m=" + proyectos.size());
 
+            registrarOperacion("prepararEleccionConProyectos", "solicitud");
+
             // 2. Enviar configuracion y perfil sincero a UrnaElectoral
             execLinkedOp("out-urna", "configurarUrna",
                     idEleccion, regla, new ArrayList<>(censo),
                     new ArrayList<>(proyectos), new ArrayList<>(desempate),
                     new LinkedHashMap<>(papeletasSinceras), semilla);
+            
+            // Datos privados utilizados unicamente para evaluar el resultado
+            execLinkedOp("out-urna", "configurarDatosEvaluacion",
+                idEleccion,
+                new LinkedHashMap<>(preferencias),
+                new LinkedHashMap<>(utilidades));
 
             execLinkedOp("out-recolector", "registrarEvento",
                     agente, "eleccion_preparada", "votantes", String.valueOf(censo.size()));
@@ -164,93 +186,171 @@ public class GeneradorPerfiles extends Artifact {
         censoOut.set(censo.toArray(new Object[0]));
         proyectosOut.set(proyectos.toArray(new Object[0]));
         desempateOut.set(desempate.toArray(new Object[0]));
+        registrarOperacion("prepararEleccionConProyectos", "finalizacion");
+    }
+
+    // Escenario presupuestario fijo de la tabla 5
+    @OPERATION
+    void prepararEleccionPresupuestaria(
+            String id, long seed, String reglaElegida,
+            OpFeedbackParam<Object[]> censoOut,
+            OpFeedbackParam<Object[]> proyectosOut,
+            OpFeedbackParam<Object[]> desempateOut,
+            OpFeedbackParam<Object[]> costesOut,
+            OpFeedbackParam<Integer> presupuestoOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!"secretario".equals(agente)) {
+            failed("Solo el secretario puede preparar la eleccion.");
+            return;
+        }
+
+        if (!"voraz".equals(reglaElegida) && !"mes".equals(reglaElegida)) {
+            failed("Regla presupuestaria invalida");
+            return;
+        }
+
+        preparado = false;
+        idEleccion = id;
+        semilla = seed;
+        regla = reglaElegida;
+
+        censo = List.of("votante1", "votante2", "votante3",
+                "votante4", "votante5");
+
+        proyectos = List.of("biblioteca", "sala_estudio", "bicicletas");
+
+        desempate = new ArrayList<>(proyectos);
+
+        Map<String, Integer> costes = new LinkedHashMap<>();
+
+        costes.put("biblioteca", 40);
+        costes.put("sala_estudio", 15);
+        costes.put("bicicletas", 20);
+
+        int presupuesto = 60;
+
+        preferencias.clear();
+        papeletasSinceras.clear();
+        utilidades.clear();
+        
+        // En presupuesto las preferencias verdaderas son aprobaciones
+        for (int i = 0; i < censo.size(); i++) {
+
+            List<String> aprobados = i < 3
+                    ? List.of("biblioteca", "sala_estudio")
+                    : List.of("bicicletas");
+
+            preferencias.put(censo.get(i), aprobados);
+            papeletasSinceras.put(censo.get(i), aprobados);
+        }
+
+        try {
+
+            execLinkedOp("out-recolector", "iniciarEjecucion",
+                    idEleccion, semilla,
+                    "regla=" + regla + ";modelo=tabla5"
+                    + ";n=5;m=3;objetivo=sincera;informacion=ninguna"
+                    + ";presupuesto=" + presupuesto + ";costes=" + costes
+                    + ";desempate=" + desempate);
+
+            registrarOperacion("prepararEleccionPresupuestaria", "solicitud");
+
+            execLinkedOp("out-urna", "configurarUrnaPresupuestaria",
+                    idEleccion, regla, new ArrayList<>(censo),
+                    new ArrayList<>(proyectos), new ArrayList<>(desempate),
+                    new LinkedHashMap<>(papeletasSinceras), semilla,
+                    costes, presupuesto);
+
+            execLinkedOp("out-recolector", "registrarEvento",
+                    agente, "eleccion_preparada", "votantes",
+                    String.valueOf(censo.size()));
+
+        } catch (Exception e) {
+            failed("Error al preparar presupuesto: " + e.getMessage());
+            return;
+        }
+
+        preparado = true;
+
+        censoOut.set(censo.toArray(new Object[0]));
+        proyectosOut.set(proyectos.toArray(new Object[0]));
+        desempateOut.set(desempate.toArray(new Object[0]));
+
+        // Los costes siguen el mismo orden que la lista de proyectos
+        costesOut.set(proyectos.stream().map(costes::get).toArray());
+        presupuestoOut.set(presupuesto);
+        registrarOperacion("prepararEleccionPresupuestaria", "finalizacion");
     }
 
     // Cada votante pide unicamente SU propia preferencia verdadera
     @OPERATION
     void obtenerMiPreferencia(OpFeedbackParam<Object[]> prefOut) {
-        String agente = getCurrentOpAgentId().getAgentName();
+        registrarOperacion("obtenerMiPreferencia", "solicitud");
 
-        if (!preparado) {
-            failed("La eleccion aun no esta preparada.");
-            return;
-        }
+        try {
+            String agente = getCurrentOpAgentId().getAgentName();
 
-        List<String> miPref = preferencias.get(agente);
-        if (miPref == null) {
-            failed("El agente " + agente + " no tiene preferencias asignadas.");
-            return;
-        }
-
-        prefOut.set(miPref.toArray(new Object[0]));
-    }
-
-    // Genera aprobaciones a partir de utilidades cardinales normalizadas
-    private List<String> generarAprobaciones(
-            List<String> preferencia,
-            Random aleatorio) {
-
-        List<String> aprobados = new ArrayList<>();
-        int m = preferencia.size();
-
-        if (m == 1) {
-            return List.of(preferencia.get(0));
-        }
-
-        // Generamos incrementos positivos con distribucion exponencial
-        double[] incrementos = new double[m - 1];
-        double suma = 0;
-
-        for (int i = 0; i < incrementos.length; i++) {
-
-            double u;
-
-            do {
-                u = aleatorio.nextDouble();
-            } while (u == 0);
-
-            incrementos[i] = -Math.log1p(-u);
-            suma += incrementos[i];
-        }
-
-        // Normalizamos las utilidades entre uno y cero
-        double restante = suma;
-
-        for (int i = 0; i < m; i++) {
-
-            double utilidad = (i == m - 1) ? 0 : restante / suma;
-
-            // Umbral de aprobacion definido en la memoria
-            if (utilidad >= 0.5) {
-                aprobados.add(preferencia.get(i));
+            if (!preparado) {
+                failed("La eleccion aun no esta preparada.");
+                return;
             }
 
-            if (i < incrementos.length) {
-                restante -= incrementos[i];
+            List<String> miPref = preferencias.get(agente);
+            if (miPref == null) {
+                failed("El agente " + agente + " no tiene preferencias asignadas.");
+                return;
             }
-        }
 
-        return aprobados;
+            prefOut.set(miPref.toArray(new Object[0]));
+        } finally {
+            registrarOperacion("obtenerMiPreferencia", "finalizacion");
+        }
     }
 
     // Cada agente puede recuperar unicamente su propia papeleta sincera
     @OPERATION
     void obtenerMiPapeletaSincera(OpFeedbackParam<Object[]> papeletaOut) {
+        registrarOperacion("obtenerMiPapeletaSincera", "solicitud");
+
+        try {
+
+            String agente = getCurrentOpAgentId().getAgentName();
+
+            if (!preparado) {
+                failed("La eleccion aun no esta preparada.");
+                return;
+            }
+
+            List<String> papeleta = papeletasSinceras.get(agente);
+
+            if (papeleta == null) {
+                failed("El agente no tiene una papeleta asignada.");
+                return;
+            }
+
+            papeletaOut.set(papeleta.toArray(new Object[0]));
+        } finally {
+            registrarOperacion("obtenerMiPapeletaSincera", "finalizacion");
+        }
+    }
+
+    // Registra las operaciones entre agentes y el generador
+    private void registrarOperacion(String operacion, String fase) {
 
         String agente = getCurrentOpAgentId().getAgentName();
 
-        if (!preparado) {
-            failed("La eleccion aun no esta preparada.");
-            return;
+        try {
+
+            execLinkedOp("out-recolector", "registrarEvento",
+                    agente, "operacion_" + fase,
+                    "generador." + operacion, "1");
+
+        } catch (Exception e) {
+
+            System.err.println("Error registrando operacion: " + e.getMessage());
         }
-
-        List<String> papeleta = papeletasSinceras.get(agente);
-
-        if (papeleta == null) {
-            failed("El agente no tiene una papeleta asignada.");
-            return;
-        }
-
-        papeletaOut.set(papeleta.toArray(new Object[0]));
     }
+
 }
