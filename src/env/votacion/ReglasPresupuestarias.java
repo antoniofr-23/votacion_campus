@@ -203,6 +203,141 @@ public class ReglasPresupuestarias {
         }
     }
 
+    // Contraejemplo: proyectos reclamados y grupo infrarrepresentado
+    public record ContraejemploEJR(
+            List<String> proyectos,
+            List<String> votantes) {}
+
+    public static boolean cumpleEJR(
+            Map<String, List<String>> papeletas,
+            Map<String, Integer> costes,
+            int presupuesto,
+            List<String> financiados) {
+
+        return buscarContraejemploEJR(
+                papeletas, costes, presupuesto, financiados).isEmpty();
+    }
+
+    // Verificacion exacta segun el anexo A.5 de la memoria
+    public static Optional<ContraejemploEJR> buscarContraejemploEJR(
+            Map<String, List<String>> papeletas,
+            Map<String, Integer> costes,
+            int presupuesto,
+            List<String> financiados) {
+
+        List<String> proyectos = new ArrayList<>(costes.keySet());
+        Collections.sort(proyectos);
+
+        validarEntradas(papeletas, costes, presupuesto, proyectos);
+
+        Set<String> seleccionados = new HashSet<>(financiados);
+
+        if (seleccionados.size() != financiados.size()
+                || !costes.keySet().containsAll(seleccionados)) {
+
+            throw new IllegalArgumentException(
+                    "Seleccion presupuestaria invalida");
+        }
+
+        long gasto = financiados.stream()
+                .mapToLong(costes::get).sum();
+
+        if (gasto > presupuesto) {
+
+            throw new IllegalArgumentException(
+                    "Seleccion no factible");
+        }
+
+        Map<String, Set<String>> aprobaciones = new TreeMap<>();
+        Map<String, Integer> satisfaccion = new HashMap<>();
+
+        for (String votante : papeletas.keySet()) {
+
+            Set<String> aprobados =
+                    new HashSet<>(papeletas.get(votante));
+
+            aprobaciones.put(votante, aprobados);
+
+            int cantidad = 0;
+
+            for (String proyecto : financiados) {
+
+                if (aprobados.contains(proyecto)) {
+                    cantidad++;
+                }
+            }
+
+            satisfaccion.put(votante, cantidad);
+        }
+
+        return recorrerSubconjuntosEJR(
+                proyectos, 0, new ArrayList<>(), 0L,
+                aprobaciones, satisfaccion, costes, presupuesto);
+    }
+
+    private static Optional<ContraejemploEJR> recorrerSubconjuntosEJR(
+            List<String> proyectos,
+            int inicio,
+            List<String> subconjunto,
+            long costeActual,
+            Map<String, Set<String>> aprobaciones,
+            Map<String, Integer> satisfaccion,
+            Map<String, Integer> costes,
+            int presupuesto) {
+
+        int n = aprobaciones.size();
+
+        for (int i = inicio; i < proyectos.size(); i++) {
+
+            String proyecto = proyectos.get(i);
+
+            long coste = costeActual + costes.get(proyecto);
+
+            // Ni siquiera el conjunto de todos los votantes puede pagarlo
+            if (coste > presupuesto) {
+                continue;
+            }
+
+            subconjunto.add(proyecto);
+
+            // X_Y: votantes que aprueban Y y reciben menos de |Y|
+            List<String> grupo = new ArrayList<>();
+
+            for (String votante : aprobaciones.keySet()) {
+
+                if (satisfaccion.get(votante) < subconjunto.size()
+                        && aprobaciones.get(votante)
+                                .containsAll(subconjunto)) {
+
+                    grupo.add(votante);
+                }
+            }
+
+            // cost(Y) <= |X_Y| * B / n, sin division ni redondeo
+            if (!grupo.isEmpty()
+                    && coste * n <= (long) grupo.size() * presupuesto) {
+
+                return Optional.of(new ContraejemploEJR(
+                        List.copyOf(subconjunto),
+                        List.copyOf(grupo)));
+            }
+
+            Optional<ContraejemploEJR> encontrado =
+                    recorrerSubconjuntosEJR(
+                            proyectos, i + 1, subconjunto, coste,
+                            aprobaciones, satisfaccion, costes,
+                            presupuesto);
+
+            if (encontrado.isPresent()) {
+                return encontrado;
+            }
+
+            subconjunto.remove(subconjunto.size() - 1);
+        }
+
+        return Optional.empty();
+    }
+
     // Validación común para las reglas presupuestarias
     private static void validarEntradas(
             Map<String, List<String>> papeletas,

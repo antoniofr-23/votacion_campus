@@ -55,7 +55,7 @@ public class PruebasPresupuesto {
         comprobar(ReglasPresupuestarias.calcularVoraz(
                 papeletas, costes, 1, desempate).isEmpty(),
                 "Voraz: conjunto vacío factible");
-                
+
         // MES sobre el mismo perfil de la tabla 5
         List<String> financiadosMES = ReglasPresupuestarias.calcularMES(
                 papeletas, costes, 60, desempate);
@@ -135,6 +135,90 @@ public class PruebasPresupuesto {
                 10, List.of("b", "a", "c"))
                 .equals(List.of("b", "a", "c")),
                 "MES: cuotas fraccionarias y gasto completo");
+
+        // B7: comprobar la representacion del escenario presupuestario
+        comprobar(!ReglasPresupuestarias.cumpleEJR(
+                papeletas, costes, 60, financiados),
+                "EJR: voraz incumple la tabla 5");
+
+        comprobar(ReglasPresupuestarias.cumpleEJR(
+                papeletas, costes, 60, financiadosMES),
+                "EJR: MES cumple la tabla 5");
+
+        var contraejemplo =
+                ReglasPresupuestarias.buscarContraejemploEJR(
+                        papeletas, costes, 60, financiados)
+                        .orElseThrow();
+
+        comprobar(contraejemplo.proyectos().equals(
+                        List.of("bicicletas"))
+                        && contraejemplo.votantes().equals(
+                                List.of("votante4", "votante5")),
+                "EJR: contraejemplo de bicicletas");
+
+        // Cada votante recibe un proyecto, pero merece dos
+        comprobar(!ReglasPresupuestarias.cumpleEJR(
+                Map.of(
+                        "v1", List.of("a", "b"),
+                        "v2", List.of("a", "b")),
+                Map.of("a", 1, "b", 1),
+                2, List.of("a")),
+                "EJR: incumplimiento con varios proyectos");
+
+        // Basta con que un miembro del grupo tenga
+        // representacion suficiente
+        comprobar(ReglasPresupuestarias.cumpleEJR(
+                Map.of(
+                        "v1", List.of("a", "b"),
+                        "v2", List.of("a")),
+                Map.of("a", 2, "b", 1),
+                2, List.of("b")),
+                "EJR: representacion mediante otro proyecto aprobado");
+
+        // La cuota exacta permite reclamar el proyecto
+        comprobar(!ReglasPresupuestarias.cumpleEJR(
+                Map.of(
+                        "v1", List.of("a"),
+                        "v2", List.of(),
+                        "v3", List.of()),
+                Map.of("a", 1),
+                3, List.of()),
+                "EJR: cohesion en el limite exacto");
+
+        // Una cuota de 2/3 no permite reclamar
+        // un proyecto que cuesta 1
+        comprobar(ReglasPresupuestarias.cumpleEJR(
+                Map.of(
+                        "v1", List.of("a"),
+                        "v2", List.of(),
+                        "v3", List.of()),
+                Map.of("a", 1),
+                2, List.of()),
+                "EJR: grupo sin cuota suficiente");
+
+        comprobar(ReglasPresupuestarias.cumpleEJR(
+                Map.of(
+                        "v1", List.of(),
+                        "v2", List.of()),
+                Map.of("a", 1),
+                2, List.of()),
+                "EJR: sin grupos cohesivos");
+
+        boolean rechazo = false;
+
+        try {
+
+            ReglasPresupuestarias.cumpleEJR(
+                    papeletas, costes, 60,
+                    List.of("biblioteca", "sala_estudio", "bicicletas"));
+
+        } catch (IllegalArgumentException e) {
+
+            rechazo = true;
+        }
+
+        comprobar(rechazo,
+                "EJR: rechazo de seleccion no factible");
 
         System.out.println("Todas las pruebas presupuestarias han pasado correctamente.");
     }
