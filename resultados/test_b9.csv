@@ -1,0 +1,9 @@
+ejecucion_id,semilla,configuracion,tiempo_ciclo,agente,evento,metrica,valor
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1,urna,urna_configurada,estado,CONFIGURADA
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,2,secretario,eleccion_preparada,votantes,5
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,6,secretario,urna_abierta,plazo_ms,1500
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,8,votante1,voto_aceptado,votos_totales,1
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,11,votante4,voto_aceptado,votos_totales,2
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,12,votante2,voto_aceptado,votos_totales,3
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,14,votante3,voto_aceptado,votos_totales,4
+test_b9,42,regla=pluralidad;modelo=tabla1;n=5;m=3,1708,secretario,eleccion_incompleta,votos_recibidos,4
