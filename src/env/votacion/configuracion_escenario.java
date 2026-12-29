@@ -68,6 +68,27 @@ public class configuracion_escenario extends DefaultInternalAction {
                     new Escenario("prueba_defensiva_4", "pluralidad", 4,
                             "defensiva", "completa", "biblioteca");
 
+            // Escenarios para validar la búsqueda estratégica con las demás reglas
+            case "mejora_borda" ->
+                    new Escenario("prueba_mejora_borda", "borda", 3,
+                            "mejora", "completa", "bicicletas");
+
+            case "mejora_copeland" ->
+                    new Escenario("prueba_mejora_copeland", "copeland", 3,
+                            "mejora", "completa", "bicicletas");
+
+            case "mejora_kemeny" ->
+                    new Escenario("prueba_mejora_kemeny", "kemeny", 3,
+                            "mejora", "completa", "bicicletas");
+
+            case "mejora_irv" ->
+                    new Escenario("prueba_mejora_irv", "irv", 3,
+                            "mejora", "completa", "bicicletas");
+
+            case "mejora_aprobacion" ->
+                    new Escenario("prueba_mejora_aprobacion", "aprobacion", 3,
+                            "mejora", "completa", "bicicletas");
+
             default -> throw new IllegalArgumentException(
                     "Escenario desconocido: " + nombre);
         };
