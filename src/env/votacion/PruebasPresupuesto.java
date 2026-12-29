@@ -55,6 +55,86 @@ public class PruebasPresupuesto {
         comprobar(ReglasPresupuestarias.calcularVoraz(
                 papeletas, costes, 1, desempate).isEmpty(),
                 "Voraz: conjunto vacío factible");
+                
+        // MES sobre el mismo perfil de la tabla 5
+        List<String> financiadosMES = ReglasPresupuestarias.calcularMES(
+                papeletas, costes, 60, desempate);
+
+        comprobar(financiadosMES.equals(List.of("sala_estudio", "bicicletas")),
+                "MES: seleccion de la tabla 5");
+
+        int gastoMES = financiadosMES.stream()
+                .mapToInt(costes::get).sum();
+
+        comprobar(gastoMES == 35,
+                "MES: gasto de 35 unidades");
+
+        comprobar(60 - gastoMES == 25,
+                "MES: sobrante de 25 unidades");
+
+        // Igual cuota por partidario: se respeta tau
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of("a", "b"),
+                        "v2", List.of("a")),
+                Map.of("a", 2, "b", 1),
+                6, List.of("b", "a"))
+                .equals(List.of("b", "a")),
+                "MES: desempate tau");
+
+        // El primer votante se queda con 2;
+        // el segundo aporta los 3 restantes
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of("a", "b"),
+                        "v2", List.of("b"),
+                        "v3", List.of()),
+                Map.of("a", 2, "b", 5),
+                12, List.of("a", "b"))
+                .equals(List.of("a", "b")),
+                "MES: redistribucion de cuotas");
+
+        // Tras a, b necesita cuota 3 y c solo 2.5;
+        // debe elegirse c
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of("a", "b"),
+                        "v2", List.of("b", "c"),
+                        "v3", List.of("c")),
+                Map.of("a", 2, "b", 5, "c", 5),
+                12, List.of("a", "b", "c"))
+                .equals(List.of("a", "c")),
+                "MES: recalculo de cuotas y saldos");
+
+        // El proyecto cabe en el presupuesto general,
+        // pero no en la cuota de su unico partidario
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of("a"),
+                        "v2", List.of()),
+                Map.of("a", 6),
+                10, List.of("a")).isEmpty(),
+                "MES: sin completado del presupuesto");
+
+        // No se financian proyectos sin apoyos
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of(),
+                        "v2", List.of()),
+                Map.of("a", 1),
+                10, List.of("a")).isEmpty(),
+                "MES: proyectos sin apoyos");
+
+        // Tres votantes con saldo 10/3 y cuotas fraccionarias
+        comprobar(ReglasPresupuestarias.calcularMES(
+                Map.of(
+                        "v1", List.of("a", "b", "c"),
+                        "v2", List.of("a", "b", "c"),
+                        "v3", List.of("a", "b", "c")),
+                Map.of("a", 1, "b", 1, "c", 8),
+                10, List.of("b", "a", "c"))
+                .equals(List.of("b", "a", "c")),
+                "MES: cuotas fraccionarias y gasto completo");
 
         System.out.println("Todas las pruebas presupuestarias han pasado correctamente.");
     }

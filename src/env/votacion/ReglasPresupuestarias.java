@@ -1,6 +1,7 @@
 package votacion;
 
 import java.util.*;
+import java.math.BigInteger;
 
 public class ReglasPresupuestarias {
 
@@ -51,6 +52,155 @@ public class ReglasPresupuestarias {
         }
 
         return financiados;
+    }
+
+    // MES: cada votante recibe la misma parte del presupuesto
+    public static List<String> calcularMES(
+            Map<String, List<String>> papeletas,
+            Map<String, Integer> costes,
+            int presupuesto,
+            List<String> desempate) {
+
+        validarEntradas(papeletas, costes, presupuesto, desempate);
+
+        Map<String, Fraccion> saldos = new HashMap<>();
+        Map<String, List<String>> partidarios = new HashMap<>();
+
+        for (String proyecto : desempate) {
+            partidarios.put(proyecto, new ArrayList<>());
+        }
+
+        Fraccion saldoInicial =
+                Fraccion.de(presupuesto).dividir(papeletas.size());
+
+        for (String votante : papeletas.keySet()) {
+
+            saldos.put(votante, saldoInicial);
+
+            for (String proyecto : papeletas.get(votante)) {
+                partidarios.get(proyecto).add(votante);
+            }
+        }
+
+        List<String> pendientes = new ArrayList<>(desempate);
+        List<String> financiados = new ArrayList<>();
+
+        while (!pendientes.isEmpty()) {
+
+            String elegido = null;
+            Fraccion mejorCuota = null;
+
+            // Elegimos el proyecto con la menor cuota factible
+            for (String proyecto : pendientes) {
+
+                List<Fraccion> disponibles = new ArrayList<>();
+
+                for (String votante : partidarios.get(proyecto)) {
+                    disponibles.add(saldos.get(votante));
+                }
+
+                Fraccion cuota =
+                        calcularCuota(costes.get(proyecto), disponibles);
+
+                if (cuota != null && (mejorCuota == null
+                        || cuota.compareTo(mejorCuota) < 0)) {
+
+                    elegido = proyecto;
+                    mejorCuota = cuota;
+                }
+            }
+
+            // No completamos con otra regla si sobran fondos
+            if (elegido == null) {
+                break;
+            }
+
+            for (String votante : partidarios.get(elegido)) {
+
+                Fraccion saldo = saldos.get(votante);
+
+                Fraccion pago = saldo.compareTo(mejorCuota) < 0
+                        ? saldo : mejorCuota;
+
+                saldos.put(votante, saldo.restar(pago));
+            }
+
+            financiados.add(elegido);
+            pendientes.remove(elegido);
+        }
+
+        return financiados;
+    }
+
+    // Calcula la menor cuota que permite pagar el proyecto.
+    // null indica que los partidarios no tienen suficiente saldo.
+    private static Fraccion calcularCuota(
+            int coste, List<Fraccion> saldos) {
+
+        saldos.sort(Comparator.naturalOrder());
+
+        Fraccion restante = Fraccion.de(coste);
+
+        for (int i = 0; i < saldos.size(); i++) {
+
+            Fraccion cuota =
+                    restante.dividir(saldos.size() - i);
+
+            Fraccion saldo = saldos.get(i);
+
+            if (saldo.compareTo(cuota) >= 0) {
+                return cuota;
+            }
+
+            // Este votante aporta todo su saldo y se reparte lo que falta
+            restante = restante.restar(saldo);
+        }
+
+        return null;
+    }
+
+    // Fracciones exactas para evitar errores de redondeo en cuotas y empates
+    private record Fraccion(
+            BigInteger numerador,
+            BigInteger denominador)
+            implements Comparable<Fraccion> {
+
+        private Fraccion {
+
+            BigInteger mcd = numerador.gcd(denominador);
+
+            numerador = numerador.divide(mcd);
+            denominador = denominador.divide(mcd);
+        }
+
+        private static Fraccion de(int valor) {
+
+            return new Fraccion(
+                    BigInteger.valueOf(valor),
+                    BigInteger.ONE);
+        }
+
+        private Fraccion restar(Fraccion otra) {
+
+            return new Fraccion(
+                    numerador.multiply(otra.denominador)
+                            .subtract(otra.numerador.multiply(denominador)),
+                    denominador.multiply(otra.denominador));
+        }
+
+        private Fraccion dividir(int divisor) {
+
+            return new Fraccion(
+                    numerador,
+                    denominador.multiply(BigInteger.valueOf(divisor)));
+        }
+
+        @Override
+        public int compareTo(Fraccion otra) {
+
+            return numerador.multiply(otra.denominador)
+                    .compareTo(otra.numerador.multiply(denominador));
+        }
     }
 
     // Validación común para las reglas presupuestarias
