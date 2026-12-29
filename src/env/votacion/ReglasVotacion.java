@@ -21,6 +21,15 @@ public class ReglasVotacion {
             case "copeland" ->
                     calcularCopeland(papeletas, proyectos, desempate);
 
+            case "irv", "stv" ->
+                    calcularIRV(papeletas, proyectos, desempate);
+
+            case "aprobacion" ->
+                    calcularAprobacion(papeletas, proyectos, desempate);
+
+            case "dictadura" ->
+                    calcularDictadura(papeletas, proyectos);
+
             default ->
                     throw new IllegalArgumentException(
                             "Regla no implementada: " + regla);
@@ -125,6 +134,128 @@ public class ReglasVotacion {
 
         return elegirMayorPuntuacion(puntuaciones, desempate);
     }
+
+    // IRV: elimina sucesivamente el proyecto menos votado y transfiere sus votos a la siguiente opcion activa
+    public static String calcularIRV(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        Set<String> activos = new LinkedHashSet<>(proyectos);
+
+        if (activos.isEmpty()) {
+            throw new IllegalArgumentException("No hay proyectos");
+        }
+
+        while (activos.size() > 1) {
+
+            Map<String, Integer> conteo = new HashMap<>();
+
+            for (String proyecto : activos) {
+                conteo.put(proyecto, 0);
+            }
+
+            // Cada papeleta aporta un voto a su primera opcion activa
+            for (List<String> papeleta : papeletas.values()) {
+
+                for (String proyecto : papeleta) {
+
+                    if (activos.contains(proyecto)) {
+                        conteo.merge(proyecto, 1, Integer::sum);
+                        break;
+                    }
+                }
+            }
+
+            // Comprobamos si algun proyecto tiene mayoria absoluta
+            for (String proyecto : activos) {
+
+                if (conteo.get(proyecto) > papeletas.size() / 2) {
+                    return proyecto;
+                }
+            }
+
+            String eliminado = null;
+            int minVotos = Integer.MAX_VALUE;
+
+            // En caso de empate eliminamos al ultimo segun tau
+            for (String proyecto : desempate) {
+
+                if (activos.contains(proyecto)) {
+
+                    int votos = conteo.get(proyecto);
+
+                    if (votos <= minVotos) {
+                        minVotos = votos;
+                        eliminado = proyecto;
+                    }
+                }
+            }
+
+            if (eliminado == null) {
+                throw new IllegalArgumentException("Desempate invalido");
+            }
+
+            activos.remove(eliminado);
+        }
+
+        // Si solo queda un proyecto, es el ganador
+        return activos.iterator().next();
+    }
+
+    // Aprobacion: cada votante puede apoyar varios proyectos y cada proyecto aprobado recibe un punto
+    public static String calcularAprobacion(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        Map<String, Integer> puntuaciones = new HashMap<>();
+
+        for (String proyecto : proyectos) {
+            puntuaciones.put(proyecto, 0);
+        }
+
+        // Contamos un punto por cada proyecto aprobado por el votante
+        for (List<String> papeleta : papeletas.values()) {
+
+            Set<String> aprobados = new HashSet<>(papeleta);
+
+            for (String proyecto : aprobados) {
+
+                if (puntuaciones.containsKey(proyecto)) {
+                    puntuaciones.merge(proyecto, 1, Integer::sum);
+                }
+            }
+        }
+
+        return elegirMayorPuntuacion(puntuaciones, desempate);
+    }
+
+    // Dictadura: el ganador es la primera opcion del dictador
+    public static String calcularDictadura(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos) {
+
+        // Fijamos el dictador antes de realizar la eleccion
+        String dictador = "votante1";
+
+        List<String> papeleta = papeletas.get(dictador);
+
+        if (papeleta == null || papeleta.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "El dictador no tiene una papeleta valida");
+        }
+
+        String ganador = papeleta.get(0);
+
+        if (!proyectos.contains(ganador)) {
+            throw new IllegalArgumentException(
+                    "El proyecto del dictador no es valido");
+        }
+
+        return ganador;
+    }
+
     // Metodo auxiliar comun para elegir el ganador aplicando el desempate tau
     private static String elegirMayorPuntuacion(
             Map<String, Integer> puntuaciones,

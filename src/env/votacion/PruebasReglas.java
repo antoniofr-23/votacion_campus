@@ -44,6 +44,32 @@ public class PruebasReglas {
 
         comprobar("copeland", ciclo, proyectos, desempate, "biblioteca");
 
+        // Comprobamos IRV con la Tabla 1 y el ciclo de Condorcet
+        comprobar("irv", papeletas, proyectos, desempate, "bicicletas");
+        comprobar("irv", ciclo, proyectos, desempate, "biblioteca");
+
+        // Perfil de aprobaciones con varios apoyos y una papeleta vacia
+        Map<String, List<String>> aprobaciones = Map.of(
+                "votante1", List.of("biblioteca", "bicicletas"),
+                "votante2", List.of("biblioteca"),
+                "votante3", List.of("bicicletas"),
+                "votante4", List.of("bicicletas", "deporte"),
+                "votante5", List.of()
+        );
+
+        comprobar("aprobacion", aprobaciones, proyectos, desempate, "bicicletas");
+
+        // Si nadie aprueba proyectos, se aplica el desempate tau
+        Map<String, List<String>> sinAprobaciones = Map.of(
+                "votante1", List.of(),
+                "votante2", List.of()
+        );
+
+        comprobar("aprobacion", sinAprobaciones, proyectos, desempate, "biblioteca");
+
+        // El ganador coincide con la primera opcion del votante1
+        comprobar("dictadura", papeletas, proyectos, desempate, "biblioteca");
+
         System.out.println("Todas las pruebas han pasado correctamente.");
     }
 
