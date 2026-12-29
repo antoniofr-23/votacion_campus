@@ -229,3 +229,10 @@ task pruebasReglas(type: JavaExec, dependsOn: 'testClasses') {
     mainClass = 'votacion.PruebasReglas'
     classpath = sourceSets.test.runtimeClasspath
 }
+
+task pruebasEstrategias(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba las estrategias de votacion'
+    mainClass = 'votacion.PruebasEstrategias'
+    classpath = sourceSets.main.runtimeClasspath
+}
