@@ -106,7 +106,7 @@ public class GeneradorPerfiles extends Artifact {
             execLinkedOp("out-urna", "configurarUrna",
                     idEleccion, regla, new ArrayList<>(censo),
                     new ArrayList<>(proyectos), new ArrayList<>(desempate),
-                    new LinkedHashMap<>(papeletasSinceras));
+                    new LinkedHashMap<>(papeletasSinceras), semilla);
 
             execLinkedOp("out-recolector", "registrarEvento",
                     agente, "eleccion_preparada", "votantes", String.valueOf(censo.size()));

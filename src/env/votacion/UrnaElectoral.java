@@ -17,6 +17,15 @@ public class UrnaElectoral extends Artifact {
     private List<String> desempate;
     private Map<String, List<String>> perfilSincero;
     private Map<String, List<String>> papeletas;
+    // Configuracion estrategica y permisos de informacion de cada votante
+    private Map<String, String> objetivos;
+    private Map<String, String> nivelesInformacion;
+
+    // Sondeos anonimos almacenados para devolver la misma muestra al reintentar
+    private Map<String, List<List<String>>> sondeos;
+
+    // Semilla utilizada para reproducir los sondeos
+    private long semillaEleccion;
 
     private String estado; // INACTIVA, CONFIGURADA, ABIERTA, CERRADA, INCOMPLETA
     private String resultadoOficial;
@@ -28,6 +37,9 @@ public class UrnaElectoral extends Artifact {
         desempate = new ArrayList<>();
         perfilSincero = new LinkedHashMap<>();
         papeletas = new LinkedHashMap<>();
+        objetivos = new LinkedHashMap<>();
+        nivelesInformacion = new LinkedHashMap<>();
+        sondeos = new LinkedHashMap<>();
         estado = "INACTIVA";
         resultadoOficial = "ninguno";
 
@@ -45,7 +57,8 @@ public class UrnaElectoral extends Artifact {
             List<String> listaCenso,
             List<String> listaProyectos,
             List<String> listaDesempate,
-            Map<String, List<String>> perfilInicial) {
+            Map<String, List<String>> perfilInicial,
+            long semilla) {
 
         this.idEleccion = id;
         this.regla = reglaElegida;
@@ -54,6 +67,19 @@ public class UrnaElectoral extends Artifact {
         this.desempate = new ArrayList<>(listaDesempate);
         this.perfilSincero = new LinkedHashMap<>(perfilInicial);
         this.papeletas.clear();
+
+        this.semillaEleccion = semilla;
+
+        // Reiniciamos la configuracion estrategica en cada eleccion
+        objetivos.clear();
+        nivelesInformacion.clear();
+        sondeos.clear();
+
+        // Todos los votantes son sinceros por defecto
+        for (String votante : censo) {
+            objetivos.put(votante, "sincera");
+            nivelesInformacion.put(votante, "ninguna");
+        }
 
         this.estado = "CONFIGURADA";
         this.resultadoOficial = "ninguno";
@@ -212,6 +238,182 @@ public class UrnaElectoral extends Artifact {
         registrar(agente, "cierre_rechazado", "motivo", "faltan_votos");
         estadoFinal.set("rechazado:faltan_votos");
         resultadoOut.set("ninguno");
+    }
+
+    // Solo el secretario puede configurar las estrategias antes de abrir la urna
+    @OPERATION
+    void configurarEstrategia(
+            String votante,
+            String objetivo,
+            String informacion,
+            OpFeedbackParam<String> respuesta) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!"secretario".equals(agente)
+                || !"CONFIGURADA".equals(estado)
+                || !censo.contains(votante)) {
+
+            respuesta.set("rechazado:no_autorizado");
+            return;
+        }
+
+        boolean configuracionValida =
+                ("sincera".equals(objetivo) && "ninguna".equals(informacion))
+                || (( "mejora".equals(objetivo) || "defensiva".equals(objetivo))
+                && ("completa".equals(informacion) || "parcial".equals(informacion)));
+
+        // La dictadura se utiliza como referencia sincera
+        if ("dictadura".equalsIgnoreCase(regla)
+                && !"sincera".equals(objetivo)) {
+
+            respuesta.set("rechazado:dictadura_sincera");
+            return;
+        }
+
+        if (!configuracionValida) {
+            respuesta.set("rechazado:estrategia_invalida");
+            return;
+        }
+
+        objetivos.put(votante, objetivo);
+        nivelesInformacion.put(votante, informacion);
+
+        registrar(votante, "estrategia_configurada",
+                "estrategia", objetivo + "/" + informacion);
+
+        respuesta.set("ok");
+    }
+
+    // Cada votante consulta su propia configuracion estrategica
+    @OPERATION
+    void obtenerMiEstrategia(
+            OpFeedbackParam<String> objetivoOut,
+            OpFeedbackParam<String> informacionOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!censo.contains(agente) || !"ABIERTA".equals(estado)) {
+            failed("Consulta de estrategia no autorizada");
+            return;
+        }
+
+        objetivoOut.set(objetivos.get(agente));
+        informacionOut.set(nivelesInformacion.get(agente));
+    }
+
+    // Devuelve exclusivamente la informacion autorizada para el votante
+    @OPERATION
+    void consultarInformacion(
+            OpFeedbackParam<Object[]> perfilOut,
+            OpFeedbackParam<Integer> totalOtrosOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!censo.contains(agente)
+                || !"ABIERTA".equals(estado)
+                || System.currentTimeMillis() > horaLimiteMs) {
+
+            registrar(agente, "consulta_rechazada", "motivo", "no_autorizado");
+            failed("Consulta no autorizada");
+            return;
+        }
+
+        String nivel = nivelesInformacion.get(agente);
+
+        if ("ninguna".equals(nivel)) {
+            registrar(agente, "consulta_rechazada", "motivo", "sin_permiso");
+            failed("El votante no tiene permiso para consultar informacion");
+            return;
+        }
+
+        List<String> otros = new ArrayList<>(censo);
+        otros.remove(agente);
+
+        List<List<String>> informacion;
+
+        if ("completa".equals(nivel)) {
+
+            // Devuelve todas las papeletas sinceras excepto la propia
+            informacion = new ArrayList<>();
+
+            for (String votante : otros) {
+                informacion.add(new ArrayList<>(perfilSincero.get(votante)));
+            }
+
+        } else {
+
+            // Generamos un unico sondeo por votante y eleccion
+            if (!sondeos.containsKey(agente)) {
+
+                int k = (int) Math.ceil(0.40 * otros.size());
+
+                // Utilizamos un flujo aleatorio independiente
+                long semillaSondeo = semillaEleccion
+                        ^ 0x517CC1B727220A95L
+                        ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
+
+                Collections.shuffle(otros, new Random(semillaSondeo));
+
+                List<List<String>> muestra = new ArrayList<>();
+
+                // Muestreo sin reemplazo y sin identificar a los participantes
+                for (int i = 0; i < k; i++) {
+                    muestra.add(new ArrayList<>(
+                            perfilSincero.get(otros.get(i))));
+                }
+
+                sondeos.put(agente, muestra);
+            }
+
+            // Los reintentos devuelven exactamente la misma muestra
+            informacion = sondeos.get(agente);
+        }
+
+        Object[] resultado = informacion.stream()
+                .map(lista -> lista.toArray(new Object[0]))
+                .toArray();
+
+        perfilOut.set(resultado);
+        totalOtrosOut.set(otros.size());
+
+        registrar(agente, "consulta_" + nivel,
+                "papeletas_recibidas", String.valueOf(informacion.size()));
+
+        int bytes = Arrays.deepToString(resultado)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8).length;
+
+        registrar(agente, "consulta_" + nivel,
+                "bytes_contenido_utf8", String.valueOf(bytes));
+    }
+
+    // Devuelve semillas independientes para la estimacion y las candidatas
+    @OPERATION
+    void obtenerSemillasBusqueda(
+            OpFeedbackParam<String> imputacionOut,
+            OpFeedbackParam<String> candidatasOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!censo.contains(agente)
+                || !"ABIERTA".equals(estado)
+                || "ninguna".equals(nivelesInformacion.get(agente))) {
+
+            failed("Consulta de semillas no autorizada");
+            return;
+        }
+
+        long base = semillaEleccion
+                ^ (0x9E3779B97F4A7C15L * (censo.indexOf(agente) + 1L));
+
+        long semillaImputacion =
+                new Random(base ^ 0xD1B54A32D192ED03L).nextLong();
+
+        long semillaCandidatas =
+                new Random(base ^ 0x94D049BB133111EBL).nextLong();
+
+        imputacionOut.set(String.valueOf(semillaImputacion));
+        candidatasOut.set(String.valueOf(semillaCandidatas));
     }
 
     // Metodo auxiliar para enviar eventos al Recolector sin repetir try/catch
