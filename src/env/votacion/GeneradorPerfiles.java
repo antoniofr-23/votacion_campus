@@ -39,6 +39,22 @@ public class GeneradorPerfiles extends Artifact {
             OpFeedbackParam<Object[]> proyectosOut,
             OpFeedbackParam<Object[]> desempateOut) {
 
+        prepararEleccionConProyectos(
+                id, seed, reglaElegida, 3,
+                censoOut, proyectosOut, desempateOut);
+    }
+
+    // Permite preparar los escenarios de prueba con tres o cuatro proyectos
+    @OPERATION
+    void prepararEleccionConProyectos(
+            String id,
+            long seed,
+            String reglaElegida,
+            int numeroProyectos,
+            OpFeedbackParam<Object[]> censoOut,
+            OpFeedbackParam<Object[]> proyectosOut,
+            OpFeedbackParam<Object[]> desempateOut) {
+
         String agente = getCurrentOpAgentId().getAgentName();
         if (!"secretario".equals(agente)) {
             failed("Solo el secretario puede preparar la eleccion.");
@@ -63,6 +79,31 @@ public class GeneradorPerfiles extends Artifact {
         preferencias.put("votante3", Arrays.asList("bicicletas", "deporte", "biblioteca"));
         preferencias.put("votante4", Arrays.asList("bicicletas", "deporte", "biblioteca"));
         preferencias.put("votante5", Arrays.asList("deporte", "bicicletas", "biblioteca"));
+
+        // Escenario de cuatro proyectos para diferenciar mejora y defensa
+        if (numeroProyectos == 4) {
+
+            proyectos = new ArrayList<>(proyectos);
+            proyectos.add("descanso");
+
+            desempate = new ArrayList<>(proyectos);
+
+            // Descanso ocupa la ultima posicion de todos los votantes
+            for (String votante : censo) {
+
+                List<String> preferencia =
+                        new ArrayList<>(preferencias.get(votante));
+
+                preferencia.add("descanso");
+
+                preferencias.put(votante, preferencia);
+            }
+
+        } else if (numeroProyectos != 3) {
+
+            failed("El escenario requiere tres o cuatro proyectos");
+            return;
+        }
 
         // Generamos las papeletas sinceras segun la regla electoral
         papeletasSinceras.clear();
@@ -100,7 +141,11 @@ public class GeneradorPerfiles extends Artifact {
         try {
             // 1. Iniciar registro en Recolector
             execLinkedOp("out-recolector", "iniciarEjecucion",
-                    idEleccion, semilla, "regla=" + regla + ";modelo=tabla1;n=5;m=3");
+                    idEleccion, semilla,
+                    "regla=" + regla
+                    + ";modelo=tabla1"
+                    + ";n=" + censo.size()
+                    + ";m=" + proyectos.size());
 
             // 2. Enviar configuracion y perfil sincero a UrnaElectoral
             execLinkedOp("out-urna", "configurarUrna",

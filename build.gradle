@@ -65,6 +65,8 @@ task run (type: JavaExec, dependsOn: 'classes') {
     }
     mainClass = 'jacamo.infra.JaCaMoLauncher'
     args 'votacion_campus.jcm'
+    // Permite seleccionar un escenario desde la linea de comandos
+    systemProperty 'votacion.escenario', (project.findProperty('escenario') ?: 'base').toString()
     // jvmArgs '-Xss15m'
     classpath sourceSets.main.runtimeClasspath
 }
