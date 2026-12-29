@@ -121,12 +121,36 @@ public class UrnaElectoral extends Artifact {
         }
 
         Set<String> unicos = new HashSet<>(papeleta);
-        if (papeleta.size() != proyectos.size()
-                || unicos.size() != proyectos.size()
-                || !unicos.containsAll(proyectos)) {
+
+        // Comprobamos que no haya proyectos repetidos ni desconocidos
+        boolean subconjuntoValido =
+                unicos.size() == papeleta.size()
+                && proyectos.containsAll(unicos);
+
+        // Un orden completo debe contener todos los proyectos
+        boolean ordenCompleto =
+                subconjuntoValido && papeleta.size() == proyectos.size();
+
+        // Validamos el formato segun la regla electoral
+        boolean formatoValido = switch (regla.toLowerCase(Locale.ROOT)) {
+
+            case "aprobacion" -> subconjuntoValido;
+
+            case "pluralidad" ->
+                    subconjuntoValido && (papeleta.size() == 1 || ordenCompleto);
+
+            default -> ordenCompleto;
+        };
+
+        if (!formatoValido) {
             registrar(agente, "voto_rechazado", "motivo", "formato_invalido");
             respuesta.set("rechazado:formato_invalido");
             return;
+        }
+
+        // En pluralidad conservamos unicamente la primera opcion
+        if ("pluralidad".equalsIgnoreCase(regla)) {
+            papeleta = new ArrayList<>(List.of(papeleta.get(0)));
         }
 
         papeletas.put(agente, papeleta);

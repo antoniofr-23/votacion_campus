@@ -16,6 +16,10 @@ estrategia(sincera).
        obtenerMiPreferencia(PrefVerdadera);
        +preferencia_verdadera(Id, PrefVerdadera);
 
+       // Recuperar la papeleta sincera correspondiente a la regla
+       obtenerMiPapeletaSincera(PapeletaSincera);
+       +papeleta_sincera(Id, PapeletaSincera);
+
        // Decidir que papeleta emitir
        !decidir_papeleta(Id, Regla, Proyectos, Desempate).
 
@@ -23,10 +27,10 @@ estrategia(sincera).
 +convocatoria(Id, _)[source(secretario)] : participando(Id)
     <- true.
 
-// 2. Decidir papeleta (estrategia sincera: la papeleta coincide con la preferencia verdadera)
+// 2. Decidir papeleta (estrategia sincera segun la regla electoral)
 +!decidir_papeleta(Id, _Regla, _Proyectos, _Desempate)
-    : estrategia(sincera) & preferencia_verdadera(Id, PrefVerdadera)
-    <- +papeleta_decidida(Id, PrefVerdadera);
+    : estrategia(sincera) & papeleta_sincera(Id, PapeletaSincera)
+    <- +papeleta_decidida(Id, PapeletaSincera);
        !emitir_voto(Id).
 
 // 3. Depositar voto en la urna y gestionar su respuesta
