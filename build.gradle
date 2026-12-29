@@ -257,3 +257,10 @@ task analisisAxiomas(type: JavaExec, dependsOn: 'classes') {
     mainClass = 'votacion.AnalisisAxiomas'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+task pruebasMetricas(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba las metricas electorales y presupuestarias'
+    mainClass = 'votacion.PruebasMetricas'
+    classpath = sourceSets.main.runtimeClasspath
+}

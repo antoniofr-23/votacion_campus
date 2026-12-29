@@ -16,6 +16,11 @@ public class UrnaElectoral extends Artifact {
     private List<String> proyectos;
     private List<String> desempate;
     private Map<String, List<String>> perfilSincero;
+    private Map<String, List<String>> preferenciasVerdaderas =
+        new LinkedHashMap<>();
+
+    private Map<String, Map<String, Double>> utilidadesVerdaderas =
+        new LinkedHashMap<>();
     private Map<String, List<String>> papeletas;
     // Configuracion estrategica y permisos de informacion de cada votante
     private Map<String, String> objetivos;
@@ -79,6 +84,8 @@ public class UrnaElectoral extends Artifact {
         this.desempate = new ArrayList<>(listaDesempate);
         this.perfilSincero = new LinkedHashMap<>(perfilInicial);
         this.papeletas.clear();
+        preferenciasVerdaderas.clear();
+        utilidadesVerdaderas.clear();
 
         this.semillaEleccion = semilla;
 
@@ -102,6 +109,36 @@ public class UrnaElectoral extends Artifact {
         getObsProperty("resultado_oficial").updateValue(resultadoOficial);
 
         registrar("urna", "urna_configurada", "estado", estado);
+    }
+
+    // Recibe los datos privados necesarios para evaluar la eleccion
+    @LINK
+    void configurarDatosEvaluacion(
+            String id,
+            Map<String, List<String>> preferencias,
+            Map<String, Map<String, Double>> utilidades) {
+
+        if (!"CONFIGURADA".equals(estado)
+                || !idEleccion.equals(id)
+                || esPresupuestaria()
+                || !preferencias.keySet().equals(new HashSet<>(censo))
+                || !utilidades.keySet().equals(new HashSet<>(censo))) {
+
+            failed("Datos de evaluacion invalidos");
+            return;
+        }
+
+        preferenciasVerdaderas.clear();
+        utilidadesVerdaderas.clear();
+
+        for (String votante : censo) {
+
+            preferenciasVerdaderas.put(
+                    votante, List.copyOf(preferencias.get(votante)));
+
+            utilidadesVerdaderas.put(
+                    votante, Map.copyOf(utilidades.get(votante)));
+        }
     }
 
     // Configuracion de la modalidad presupuestaria
@@ -269,6 +306,7 @@ public class UrnaElectoral extends Artifact {
 
             registrar(agente, "recuento_completado", "duracion_ns", String.valueOf(duracionNs));
             registrar(agente, "urna_cerrada", "ganador", ganador);
+            registrarMetricasPrioridad(agente, ganador);
 
             estadoFinal.set("cerrada");
             resultadoOut.set(ganador);
@@ -292,6 +330,92 @@ public class UrnaElectoral extends Artifact {
         registrar(agente, "cierre_rechazado", "motivo", "faltan_votos");
         estadoFinal.set("rechazado:faltan_votos");
         resultadoOut.set("ninguno");
+    }
+
+    // Evalua el resultado oficial sobre las preferencias verdaderas
+    private void registrarMetricasPrioridad(String agente, String ganador) {
+
+        var metricas = MetricasElectorales.calcularPrioridad(
+                ganador, preferenciasVerdaderas,
+                utilidadesVerdaderas, proyectos);
+
+        registrar(agente, "metricas_prioridad", "borda_normalizada",
+                String.valueOf(metricas.bordaNormalizada()));
+
+        registrar(agente, "metricas_prioridad", "bienestar",
+                String.valueOf(metricas.bienestar()));
+
+        registrar(agente, "metricas_prioridad", "bienestar_maximo",
+                String.valueOf(metricas.bienestarMaximo()));
+
+        registrar(agente, "metricas_prioridad", "distorsion",
+                String.valueOf(metricas.distorsion()));
+
+        registrar(agente, "metricas_prioridad", "condorcet",
+                metricas.condorcet().name());
+
+        // Calculamos el ganador que habria resultado con votos sinceros
+        long inicioNs = System.nanoTime();
+
+        String ganadorSincero = ReglasVotacion.calcularGanador(
+                regla, perfilSincero, proyectos, desempate);
+
+        long duracionNs = System.nanoTime() - inicioNs;
+
+        registrar(agente, "referencia_sincera", "duracion_ns",
+                String.valueOf(duracionNs));
+
+        registrar(agente, "referencia_sincera", "ganador", ganadorSincero);
+
+        registrar(agente, "metricas_prioridad", "cambio_ganador",
+                String.valueOf(!ganadorSincero.equals(ganador)));
+
+        // Evaluamos a los votantes configurados como estrategicos
+        for (String votante : censo) {
+
+            if ("sincera".equals(objetivos.get(votante))) {
+                continue;
+            }
+
+            var estrategia = MetricasElectorales.calcularEstrategia(
+                    preferenciasVerdaderas.get(votante),
+                    utilidadesVerdaderas.get(votante),
+                    perfilSincero.get(votante),
+                    papeletas.get(votante),
+                    ganadorSincero,
+                    ganador,
+                    "aprobacion".equalsIgnoreCase(regla));
+
+            registrar(votante, "metricas_estrategia", "objetivo",
+                    objetivos.get(votante));
+
+            registrar(votante, "metricas_estrategia", "informacion",
+                    nivelesInformacion.get(votante));
+
+            registrar(votante, "metricas_estrategia", "cambio_papeleta",
+                    String.valueOf(estrategia.cambioPapeleta()));
+
+            registrar(votante, "metricas_estrategia", "cambio_ganador",
+                    String.valueOf(estrategia.cambioGanador()));
+
+            registrar(votante, "metricas_estrategia", "mejora_ordinal",
+                    String.valueOf(estrategia.mejoraOrdinal()));
+
+            registrar(votante, "metricas_estrategia", "variacion_utilidad",
+                    String.valueOf(estrategia.variacionUtilidad()));
+
+            registrar(votante, "metricas_estrategia", "amenaza_real",
+                    String.valueOf(estrategia.amenazaReal()));
+
+            registrar(votante, "metricas_estrategia", "bloqueo",
+                    String.valueOf(estrategia.bloqueo()));
+
+            registrar(votante, "metricas_estrategia", "cambio_innecesario",
+                    String.valueOf(estrategia.cambioInnecesario()));
+
+            registrar(votante, "metricas_estrategia", "cambio_perjudicial",
+                    String.valueOf(estrategia.cambioPerjudicial()));
+        }
     }
 
     // Recuento presupuestario una vez recibidos todos los votos
@@ -352,6 +476,29 @@ public class UrnaElectoral extends Artifact {
 
         registrar(agente, "resultado_presupuestario", "ejr",
                 String.valueOf(ejrOficial));
+
+        var metricas = MetricasElectorales.calcularPresupuesto(
+                perfilSincero, costesPresupuesto,
+                presupuestoTotal, financiados);
+
+        registrar(agente, "metricas_presupuesto", "fraccion_gastada",
+                String.valueOf(metricas.fraccionGastada()));
+
+        registrar(agente, "metricas_presupuesto", "satisfaccion_media",
+                String.valueOf(metricas.satisfaccionMedia()));
+
+        registrar(agente, "metricas_presupuesto", "porcentaje_sin_cobertura",
+                String.valueOf(metricas.porcentajeSinCobertura()));
+
+        registrar(agente, "metricas_presupuesto", "exhaustiva",
+                String.valueOf(metricas.exhaustiva()));
+
+        for (String votante : censo) {
+
+            registrar(votante, "metricas_presupuesto",
+                    "satisfaccion_individual",
+                    String.valueOf(metricas.satisfaccionIndividual().get(votante)));
+        }
 
         registrar(agente, "urna_cerrada",
                 "proyectos_financiados", resultadoOficial);

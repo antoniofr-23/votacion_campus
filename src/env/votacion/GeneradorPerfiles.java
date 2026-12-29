@@ -18,6 +18,8 @@ public class GeneradorPerfiles extends Artifact {
     private List<String> proyectos;
     private List<String> desempate;
     private Map<String, List<String>> preferencias;
+    private Map<String, Map<String, Double>> utilidades =
+        new LinkedHashMap<>();
     private Map<String, List<String>> papeletasSinceras;
     private boolean preparado = false;
 
@@ -105,32 +107,44 @@ public class GeneradorPerfiles extends Artifact {
             return;
         }
 
-        // Generamos las papeletas sinceras segun la regla electoral
+        // Generamos utilidades verdaderas y papeletas sinceras
         papeletasSinceras.clear();
+        utilidades.clear();
 
         for (int i = 0; i < censo.size(); i++) {
 
             String votante = censo.get(i);
             List<String> preferencia = preferencias.get(votante);
 
+            // Misma semilla de utilidades independientemente de la regla
+            Random aleatorio = new Random(
+                    semilla ^ (0x9E3779B97F4A7C15L * (i + 1)));
+
+            Map<String, Double> valores =
+                    MetricasElectorales.generarUtilidades(preferencia, aleatorio);
+
+            utilidades.put(votante, valores);
+
             if ("aprobacion".equalsIgnoreCase(regla)) {
 
-                // Semilla reproducible e independiente para cada votante
-                Random aleatorio = new Random(
-                        semilla ^ (0x9E3779B97F4A7C15L * (i + 1)));
+                List<String> aprobados = new ArrayList<>();
 
-                papeletasSinceras.put(votante,
-                        generarAprobaciones(preferencia, aleatorio));
+                for (String proyecto : preferencia) {
+
+                    if (valores.get(proyecto) >= 0.5) {
+                        aprobados.add(proyecto);
+                    }
+                }
+
+                papeletasSinceras.put(votante, aprobados);
 
             } else if ("pluralidad".equalsIgnoreCase(regla)) {
 
-                // En pluralidad solo se necesita la primera opcion
                 papeletasSinceras.put(votante,
                         List.of(preferencia.get(0)));
 
             } else {
 
-                // Las demas reglas utilizan el orden completo
                 papeletasSinceras.put(votante,
                         new ArrayList<>(preferencia));
             }
@@ -152,6 +166,12 @@ public class GeneradorPerfiles extends Artifact {
                     idEleccion, regla, new ArrayList<>(censo),
                     new ArrayList<>(proyectos), new ArrayList<>(desempate),
                     new LinkedHashMap<>(papeletasSinceras), semilla);
+            
+            // Datos privados utilizados unicamente para evaluar el resultado
+            execLinkedOp("out-urna", "configurarDatosEvaluacion",
+                idEleccion,
+                new LinkedHashMap<>(preferencias),
+                new LinkedHashMap<>(utilidades));
 
             execLinkedOp("out-recolector", "registrarEvento",
                     agente, "eleccion_preparada", "votantes", String.valueOf(censo.size()));
@@ -210,7 +230,8 @@ public class GeneradorPerfiles extends Artifact {
 
         preferencias.clear();
         papeletasSinceras.clear();
-
+        utilidades.clear();
+        
         // En presupuesto las preferencias verdaderas son aprobaciones
         for (int i = 0; i < censo.size(); i++) {
 
@@ -274,54 +295,6 @@ public class GeneradorPerfiles extends Artifact {
         }
 
         prefOut.set(miPref.toArray(new Object[0]));
-    }
-
-    // Genera aprobaciones a partir de utilidades cardinales normalizadas
-    private List<String> generarAprobaciones(
-            List<String> preferencia,
-            Random aleatorio) {
-
-        List<String> aprobados = new ArrayList<>();
-        int m = preferencia.size();
-
-        if (m == 1) {
-            return List.of(preferencia.get(0));
-        }
-
-        // Generamos incrementos positivos con distribucion exponencial
-        double[] incrementos = new double[m - 1];
-        double suma = 0;
-
-        for (int i = 0; i < incrementos.length; i++) {
-
-            double u;
-
-            do {
-                u = aleatorio.nextDouble();
-            } while (u == 0);
-
-            incrementos[i] = -Math.log1p(-u);
-            suma += incrementos[i];
-        }
-
-        // Normalizamos las utilidades entre uno y cero
-        double restante = suma;
-
-        for (int i = 0; i < m; i++) {
-
-            double utilidad = (i == m - 1) ? 0 : restante / suma;
-
-            // Umbral de aprobacion definido en la memoria
-            if (utilidad >= 0.5) {
-                aprobados.add(preferencia.get(i));
-            }
-
-            if (i < incrementos.length) {
-                restante -= incrementos[i];
-            }
-        }
-
-        return aprobados;
     }
 
     // Cada agente puede recuperar unicamente su propia papeleta sincera
