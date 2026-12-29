@@ -4,17 +4,27 @@ import java.util.*;
 
 public class ReglasVotacion {
 
-    // Punto de entrada para todas las reglas (Roi anadira aqui el resto)
+    // Punto de entrada para todas las reglas de votación
     public static String calcularGanador(
             String regla,
             Map<String, List<String>> papeletas,
             List<String> proyectos,
             List<String> desempate) {
 
-        if ("pluralidad".equalsIgnoreCase(regla)) {
-            return calcularPluralidad(papeletas, proyectos, desempate);
-        }
-        throw new IllegalArgumentException("Regla no implementada: " + regla);
+        return switch (regla.toLowerCase(Locale.ROOT)) {
+            case "pluralidad" ->
+                    calcularPluralidad(papeletas, proyectos, desempate);
+
+            case "borda" ->
+                    calcularBorda(papeletas, proyectos, desempate);
+
+            case "copeland" ->
+                    calcularCopeland(papeletas, proyectos, desempate);
+
+            default ->
+                    throw new IllegalArgumentException(
+                            "Regla no implementada: " + regla);
+        };
     }
 
     // Pluralidad: cuenta solo la primera opcion de cada papeleta y desempata con tau
@@ -37,16 +47,112 @@ public class ReglasVotacion {
             }
         }
 
-        // Recorremos en el orden de desempate tau y usamos '>' estricto
-        String ganador = desempate.get(0);
-        int maxVotos = -1;
-        for (String p : desempate) {
-            int votos = conteo.getOrDefault(p, 0);
-            if (votos > maxVotos) {
-                maxVotos = votos;
-                ganador = p;
+        return elegirMayorPuntuacion(conteo, desempate);
+    }
+
+    // Borda: asigna puntos segun la posicion de cada proyecto en las papeletas
+    public static String calcularBorda(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        Map<String, Integer> puntuaciones = new HashMap<>();
+
+        for (String proyecto : proyectos) {
+            puntuaciones.put(proyecto, 0);
+        }
+        // Numero de proyectos para calcular los puntos de cada posicion
+        int m = proyectos.size();
+
+        // Recorremos las papeletas y acumulamos los puntos de cada proyecto
+        for (List<String> papeleta : papeletas.values()) {
+
+            for (int posicion = 0; posicion < papeleta.size(); posicion++) {
+
+                String proyecto = papeleta.get(posicion);
+                int puntos = m - 1 - posicion;
+
+                puntuaciones.merge(proyecto, puntos, Integer::sum);
             }
         }
+
+        return elegirMayorPuntuacion(puntuaciones, desempate);
+    }
+
+    // Copeland: compara los proyectos por parejas y suma los puntos obtenidos
+    public static String calcularCopeland(
+            Map<String, List<String>> papeletas,
+            List<String> proyectos,
+            List<String> desempate) {
+
+        Map<String, Integer> puntuaciones = new HashMap<>();
+
+        for (String proyecto : proyectos) {
+            puntuaciones.put(proyecto, 0);
+        }
+
+        // Recorremos todas las parejas de proyectos sin repetir comparaciones
+        for (int i = 0; i < proyectos.size(); i++) {
+
+            for (int j = i + 1; j < proyectos.size(); j++) {
+
+                String a = proyectos.get(i);
+                String b = proyectos.get(j);
+
+                int votosA = 0;
+                int votosB = 0;
+                // Contamos cuantos votantes prefieren cada proyecto frente al otro
+                for (List<String> papeleta : papeletas.values()) {
+
+                    if (papeleta.indexOf(a) < papeleta.indexOf(b)) {
+                        votosA++;
+                    } else {
+                        votosB++;
+                    }
+                }
+                // Victoria = 2 puntos, empate = 1 punto y derrota = 0 puntos
+                // Multiplicamos por dos la puntuacion original para trabajar con enteros
+                if (votosA > votosB) {
+                    puntuaciones.merge(a, 2, Integer::sum);
+                } else if (votosB > votosA) {
+                    puntuaciones.merge(b, 2, Integer::sum);
+                } else {
+                    puntuaciones.merge(a, 1, Integer::sum);
+                    puntuaciones.merge(b, 1, Integer::sum);
+                }
+            }
+        }
+
+        return elegirMayorPuntuacion(puntuaciones, desempate);
+    }
+    // Metodo auxiliar comun para elegir el ganador aplicando el desempate tau
+    private static String elegirMayorPuntuacion(
+            Map<String, Integer> puntuaciones,
+            List<String> desempate) {
+
+        String ganador = null;
+        int maxPuntos = Integer.MIN_VALUE;
+
+        for (String proyecto : desempate) {
+            // Ignoramos proyectos que no participan en la eleccion actual
+            if (!puntuaciones.containsKey(proyecto)) {
+                continue;
+            }
+
+            int puntos = puntuaciones.get(proyecto);
+            // Usamos '>' estricto para mantener la prioridad de desempate en caso de empate
+            if (puntos > maxPuntos) {
+                ganador = proyecto;
+                maxPuntos = puntos;
+            }
+        }
+
+        if (ganador == null) {
+            throw new IllegalArgumentException(
+                    "No hay proyectos validos para elegir");
+        }
+
         return ganador;
     }
+
 }

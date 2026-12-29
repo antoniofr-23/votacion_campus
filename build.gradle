@@ -220,3 +220,10 @@ task runPruebas (type: JavaExec, dependsOn: 'classes') {
     args 'pruebas_base.jcm'
     classpath sourceSets.main.runtimeClasspath
 }
+
+task pruebasReglas(type: JavaExec, dependsOn: 'testClasses') {
+    group = 'verification'
+    description = 'Comprueba las reglas de votacion'
+    mainClass = 'votacion.PruebasReglas'
+    classpath = sourceSets.test.runtimeClasspath
+}
