@@ -67,6 +67,10 @@ task run (type: JavaExec, dependsOn: 'classes') {
     args 'votacion_campus.jcm'
     // Permite seleccionar un escenario desde la linea de comandos
     systemProperty 'votacion.escenario', (project.findProperty('escenario') ?: 'base').toString()
+    systemProperty 'votacion.perfil', (project.findProperty('perfil') ?: '').toString()
+    systemProperty 'votacion.regla', (project.findProperty('regla') ?: 'pluralidad').toString()
+    systemProperty 'votacion.plazo', (project.findProperty('plazo') ?: '10000').toString()
+    systemProperty 'votacion.esperado', (project.findProperty('esperado') ?: '').toString()
     // jvmArgs '-Xss15m'
     classpath sourceSets.main.runtimeClasspath
 }

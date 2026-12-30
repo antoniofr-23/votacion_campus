@@ -15,10 +15,10 @@
 
         // 2. Recuperar la configuracion del escenario seleccionado
         votacion.configuracion_escenario(
-            Id, Regla, NumeroProyectos, Objetivo, Nivel, Esperado);
+            Id, Regla, NumeroProyectos, Objetivo, Nivel,
+            Esperado, PerfilId, PlazoMs);
 
         Semilla = 42;
-        PlazoMs = 10000;
 
         // 3. Pedir al generador que prepare el escenario
         if (Regla == "voraz" | Regla == "mes") {
@@ -39,19 +39,17 @@
 
         } else {
 
-            if (Id == "prueba_experimental_pluralidad"
-                | Id == "prueba_experimental_borda"
-                | Id == "prueba_experimental_aprobacion") {
-
-                prepararEleccionExperimental(
-                    Id, "n5_m3_imparcial_s1001",
-                    Regla, Censo, Proyectos, Desempate);
-
-            } else {
+            if (PerfilId == "") {
 
                 prepararEleccionConProyectos(
                     Id, Semilla, Regla,
                     NumeroProyectos, Censo, Proyectos, Desempate);
+
+            } else {
+
+                prepararEleccionExperimental(
+                    Id, PerfilId,
+                    Regla, Censo, Proyectos, Desempate);
 
             };
 
@@ -174,15 +172,22 @@
 
                ?resultado_esperado(Id, Esperado);
 
-               if (Resultado == Esperado) {
+                if (Esperado == "") {
 
-                   .print("[PASS] Escenario ", Id, ": gana ", Resultado);
+                    .print("Resultado experimental registrado");
 
-               } else {
+                } else {
 
-                   .print("[FAIL] Escenario ", Id,
-                       ": esperado=", Esperado, ", obtenido=", Resultado);
-               };
+                    if (Resultado == Esperado) {
+
+                        .print("[PASS] Escenario ", Id, ": gana ", Resultado);
+
+                    } else {
+
+                        .print("[FAIL] Escenario ", Id,
+                            ": esperado=", Esperado, ", obtenido=", Resultado);
+                    };
+                };
 
                for ( .member(V, Censo) ) {
 

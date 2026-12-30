@@ -25,6 +25,35 @@ public class configuracion_escenario extends DefaultInternalAction {
         String nombre = System.getProperty(
                 "votacion.escenario", "base");
 
+        String perfilId = "";
+        int plazoMs = 10000;
+
+        // Parametros de las elecciones experimentales
+        if ("experimental".equals(nombre)) {
+
+            perfilId = System.getProperty("votacion.perfil", "");
+
+            plazoMs = Integer.parseInt(
+                    System.getProperty("votacion.plazo", "10000"));
+
+            if (!perfilId.matches(
+                    "n5_m(3|5|10)_(imparcial|mallows03|mallows07|unimodal)"
+                    + "_s(100[1-9]|101[0-9]|1020)")) {
+
+                throw new IllegalArgumentException(
+                        "Perfil experimental invalido: " + perfilId);
+            }
+
+            if (plazoMs <= 0) {
+                throw new IllegalArgumentException("Plazo invalido");
+            }
+
+        } else if (nombre.startsWith("experimental_")) {
+
+            // Perfil fijo de los escenarios de validacion del Bloque 1
+            perfilId = "n5_m3_imparcial_s1001";
+        }
+
         // Seleccionamos un escenario reproducible de prueba
         Escenario escenario = switch (nombre) {
 
@@ -98,17 +127,45 @@ public class configuracion_escenario extends DefaultInternalAction {
                     new Escenario("prueba_presupuesto_mes", "mes", 3,
                             "sincera", "ninguna", "sala_estudio;bicicletas");
 
-             // Escenarios de validacion con perfiles experimentales guardados
-             case "experimental_pluralidad",
-                   "experimental_borda",
-                    "experimental_aprobacion" ->
+            // Escenarios de validacion con perfiles experimentales guardados
+            case "experimental_pluralidad",
+                 "experimental_borda",
+                 "experimental_aprobacion" ->
 
-                      new Escenario(
-                              "prueba_" + nombre,
-                               nombre.substring("experimental_".length()), 3,
-                               "sincera",
-                               "ninguna",
-                                "proyecto03");   
+                    new Escenario(
+                            "prueba_" + nombre,
+                            nombre.substring("experimental_".length()), 3,
+                            "sincera",
+                            "ninguna",
+                            "proyecto03");
+
+            // Escenario experimental parametrizable
+            case "experimental" -> {
+
+                String regla = System.getProperty(
+                        "votacion.regla", "pluralidad");
+
+                if (!java.util.List.of("pluralidad", "borda", "copeland",
+                        "kemeny", "irv", "aprobacion", "dictadura").contains(regla)) {
+
+                    throw new IllegalArgumentException(
+                            "Regla electoral invalida: " + regla);
+                }
+
+                int numeroProyectos = Integer.parseInt(
+                        perfilId.split("_")[1].substring(1));
+
+                String esperado = System.getProperty(
+                        "votacion.esperado", "");
+
+                yield new Escenario(
+                        "exp_" + perfilId + "_" + regla + "_sincera",
+                        regla,
+                        numeroProyectos,
+                        "sincera",
+                        "ninguna",
+                        esperado);
+            }
 
             default -> throw new IllegalArgumentException(
                     "Escenario desconocido: " + nombre);
@@ -120,6 +177,8 @@ public class configuracion_escenario extends DefaultInternalAction {
                 && un.unifies(args[2], ASSyntax.createNumber(escenario.proyectos()))
                 && un.unifies(args[3], ASSyntax.createString(escenario.objetivo()))
                 && un.unifies(args[4], ASSyntax.createString(escenario.informacion()))
-                && un.unifies(args[5], ASSyntax.createString(escenario.esperado()));
+                && un.unifies(args[5], ASSyntax.createString(escenario.esperado()))
+                && un.unifies(args[6], ASSyntax.createString(perfilId))
+                && un.unifies(args[7], ASSyntax.createNumber(plazoMs));
     }
 }
