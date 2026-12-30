@@ -139,7 +139,98 @@ Todos los escenarios utilizan cinco votantes y tres proyectos, excepto `mejora_4
 
 En los escenarios estratégicos, el votante5 utiliza la estrategia indicada mientras que los otros cuatro mantienen una estrategia sincera.
 
-La semilla de los escenarios de validación es 42.
+La semilla de los escenarios de validación originales es 42. Los nuevos escenarios experimentales utilizan perfiles generados con semillas entre 1001 y 1020.
+
+## Generación de perfiles experimentales
+
+El sistema incorpora un generador reproducible de perfiles de preferencias
+para realizar los experimentos establecidos en la memoria.
+
+### Configuración experimental
+
+- Número de votantes: 5, 25 y 101.
+- Número de proyectos: 3, 5 y 10.
+- Modelos de preferencias:
+  - Cultura imparcial.
+  - Mallows con phi = 0,3.
+  - Mallows con phi = 0,7.
+  - Preferencias unimodales.
+- Semillas: 1001 a 1020, ambas incluidas.
+
+La combinación de estos parámetros produce 720 perfiles experimentales
+y 31.440 registros individuales de votantes.
+
+Cada perfil contiene las preferencias ordinales, las utilidades cardinales,
+las aprobaciones sinceras y la prioridad de desempate. En Mallows también
+se conserva el centro y la distancia media de Kendall normalizada.
+En los perfiles unimodales se registra el eje de referencia.
+
+La generación es independiente de la regla electoral y utiliza flujos
+aleatorios separados para garantizar la reproducibilidad.
+
+### Componentes
+
+| Clase | Responsabilidad |
+|---|---|
+| ModelosPreferencias | Implementación de los modelos generativos y distancia de Kendall. |
+| PerfilesExperimentales | Generación de perfiles completos reproducibles. |
+| ExportadorPerfiles | Exportación de perfiles y datos individuales a CSV. |
+| LectorPerfiles | Recuperación de los perfiles guardados. |
+| GeneradorPerfiles | Integración de los perfiles experimentales con JaCaMo. |
+
+### Generación de archivos
+
+```powershell
+.\gradlew.bat exportarPerfiles -q --console=plain
+```
+
+Se generan los siguientes archivos:
+
+| Archivo | Registros |
+|---|---:|
+| resultados/perfiles_experimentales.csv | 720 |
+| resultados/perfiles_votantes.csv | 31440 |
+
+Los perfiles se conservan para reutilizar las mismas entradas en las
+comparaciones entre reglas electorales.
+
+### Pruebas del generador
+
+```powershell
+.\gradlew.bat pruebasModelosPreferencias
+.\gradlew.bat pruebasPerfilesExperimentales
+.\gradlew.bat pruebasLectorPerfiles
+```
+
+Estas pruebas incorporan 20 comprobaciones adicionales a las 108 existentes,
+alcanzando un total de 128 comprobaciones Java.
+
+También se ha comprobado mediante SHA-256 que dos exportaciones consecutivas
+producen archivos idénticos.
+
+### Validación experimental en JaCaMo
+
+Se han incorporado tres escenarios de validación que utilizan el perfil
+n5_m3_imparcial_s1001.
+
+```powershell
+.\gradlew.bat run "-Pescenario=experimental_pluralidad"
+.\gradlew.bat run "-Pescenario=experimental_borda"
+.\gradlew.bat run "-Pescenario=experimental_aprobacion"
+```
+
+| Regla | Ganador esperado | Resultado |
+|---|---|---|
+| Pluralidad | proyecto03 | PASS |
+| Borda | proyecto03 | PASS |
+| Aprobación | proyecto03 | PASS |
+
+Los tres escenarios completan correctamente la convocatoria, confirmación,
+votación, recuento y comunicación del resultado.
+
+La integración experimental se ha validado inicialmente con cinco agentes
+votantes. La ejecución automatizada y la parametrización del número de
+agentes se desarrollarán en la siguiente fase.
 
 ## Pruebas
 
@@ -199,10 +290,10 @@ Incluyen 28 comprobaciones sobre satisfacción, bienestar, distorsión y comport
 ### Ejecución conjunta de las pruebas Java
 
 ```powershell
-.\gradlew.bat -q --console=plain pruebasReglas pruebasEstrategias pruebasPresupuesto pruebasAxiomas pruebasMetricas
+.\gradlew.bat -q --console=plain pruebasReglas pruebasEstrategias pruebasPresupuesto pruebasAxiomas pruebasMetricas pruebasModelosPreferencias pruebasPerfilesExperimentales pruebasLectorPerfiles
 ```
 
-En total se realizan 108 comprobaciones Java.
+En total se realizan 128 comprobaciones Java.
 
 En Linux y macOS se pueden ejecutar las mismas tareas sustituyendo `.\gradlew.bat` por `bash gradlew`.
 
@@ -210,7 +301,7 @@ En Linux y macOS se pueden ejecutar las mismas tareas sustituyendo `.\gradlew.ba
 
 Los resultados de cada elección se generan en la carpeta `resultados/`.
 
-Cada archivo CSV contiene las siguientes columnas:
+Cada archivo CSV de registro de eventos electorales contiene las siguientes columnas:
 
 ```text
 ejecucion_id,semilla,configuracion,tiempo_ciclo,agente,evento,metrica,valor
@@ -330,6 +421,13 @@ votacion_campus/
 │   ├── env/
 │   │   └── votacion/
 │   │       ├── GeneradorPerfiles.java
+│   │       ├── ModelosPreferencias.java
+│   │       ├── PerfilesExperimentales.java
+│   │       ├── ExportadorPerfiles.java
+│   │       ├── LectorPerfiles.java
+│   │       ├── PruebasModelosPreferencias.java
+│   │       ├── PruebasPerfilesExperimentales.java
+│   │       ├── PruebasLectorPerfiles.java
 │   │       ├── UrnaElectoral.java
 │   │       ├── Recolector.java
 │   │       ├── ReglasVotacion.java
