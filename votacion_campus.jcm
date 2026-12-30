@@ -6,31 +6,8 @@ mas votacion_campus {
         focus: campus.recolector
     }
 
-    agent votante1: votante.asl {
-        focus: campus.generador
-        focus: campus.urna
-        focus: campus.recolector
-    }
-
-    agent votante2: votante.asl {
-        focus: campus.generador
-        focus: campus.urna
-        focus: campus.recolector
-    }
-
-    agent votante3: votante.asl {
-        focus: campus.generador
-        focus: campus.urna
-        focus: campus.recolector
-    }
-
-    agent votante4: votante.asl {
-        focus: campus.generador
-        focus: campus.urna
-        focus: campus.recolector
-    }
-
-    agent votante5: votante.asl {
+    agent votante: votante.asl {
+        instances: 5
         focus: campus.generador
         focus: campus.urna
         focus: campus.recolector

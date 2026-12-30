@@ -37,7 +37,7 @@ public class configuracion_escenario extends DefaultInternalAction {
                     System.getProperty("votacion.plazo", "10000"));
 
             if (!perfilId.matches(
-                    "n5_m(3|5|10)_(imparcial|mallows03|mallows07|unimodal)"
+                    "n(5|25|101)_m(3|5|10)_(imparcial|mallows03|mallows07|unimodal)"
                     + "_s(100[1-9]|101[0-9]|1020)")) {
 
                 throw new IllegalArgumentException(
