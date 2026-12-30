@@ -39,9 +39,21 @@
 
         } else {
 
-            prepararEleccionConProyectos(
-                Id, Semilla, Regla,
-                NumeroProyectos, Censo, Proyectos, Desempate);
+            if (Id == "prueba_experimental_pluralidad"
+                | Id == "prueba_experimental_borda"
+                | Id == "prueba_experimental_aprobacion") {
+
+                prepararEleccionExperimental(
+                    Id, "n5_m3_imparcial_s1001",
+                    Regla, Censo, Proyectos, Desempate);
+
+            } else {
+
+                prepararEleccionConProyectos(
+                    Id, Semilla, Regla,
+                    NumeroProyectos, Censo, Proyectos, Desempate);
+
+            };
 
             +datos_publicos(Id, Censo, Proyectos, Desempate);
         };

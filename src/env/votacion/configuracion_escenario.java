@@ -98,6 +98,18 @@ public class configuracion_escenario extends DefaultInternalAction {
                     new Escenario("prueba_presupuesto_mes", "mes", 3,
                             "sincera", "ninguna", "sala_estudio;bicicletas");
 
+             // Escenarios de validacion con perfiles experimentales guardados
+             case "experimental_pluralidad",
+                   "experimental_borda",
+                    "experimental_aprobacion" ->
+
+                      new Escenario(
+                              "prueba_" + nombre,
+                               nombre.substring("experimental_".length()), 3,
+                               "sincera",
+                               "ninguna",
+                                "proyecto03");   
+
             default -> throw new IllegalArgumentException(
                     "Escenario desconocido: " + nombre);
         };

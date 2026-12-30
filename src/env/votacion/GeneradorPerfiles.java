@@ -22,6 +22,8 @@ public class GeneradorPerfiles extends Artifact {
         new LinkedHashMap<>();
     private Map<String, List<String>> papeletasSinceras;
     private boolean preparado = false;
+    // Catalogo de perfiles experimentales cargado bajo demanda
+    private Map<String, PerfilesExperimentales.Perfil> perfilesExperimentales;
 
     void init() {
         censo = new ArrayList<>();
@@ -187,6 +189,146 @@ public class GeneradorPerfiles extends Artifact {
         proyectosOut.set(proyectos.toArray(new Object[0]));
         desempateOut.set(desempate.toArray(new Object[0]));
         registrarOperacion("prepararEleccionConProyectos", "finalizacion");
+    }
+
+    // Prepara una eleccion utilizando un perfil experimental guardado
+    @OPERATION
+    void prepararEleccionExperimental(
+            String id,
+            String perfilId,
+            String reglaElegida,
+            OpFeedbackParam<Object[]> censoOut,
+            OpFeedbackParam<Object[]> proyectosOut,
+            OpFeedbackParam<Object[]> desempateOut) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!"secretario".equals(agente)) {
+            failed("Solo el secretario puede preparar la eleccion.");
+            return;
+        }
+
+        if (!List.of("pluralidad", "borda", "copeland", "kemeny",
+                "irv", "aprobacion", "dictadura").contains(reglaElegida)) {
+
+            failed("Regla electoral invalida");
+            return;
+        }
+
+        // Cargamos el catalogo una sola vez
+        try {
+
+            if (perfilesExperimentales == null) {
+                perfilesExperimentales = LectorPerfiles.cargarTodos();
+            }
+
+        } catch (Exception e) {
+
+            failed("Error al cargar los perfiles: " + e.getMessage());
+            return;
+        }
+
+        PerfilesExperimentales.Perfil perfil =
+                perfilesExperimentales.get(perfilId);
+
+        if (perfil == null) {
+            failed("Perfil experimental desconocido: " + perfilId);
+            return;
+        }
+
+        preparado = false;
+
+        idEleccion = id;
+        semilla = perfil.semilla();
+        regla = reglaElegida;
+
+        censo = new ArrayList<>(perfil.censo());
+        proyectos = new ArrayList<>(perfil.proyectos());
+        desempate = new ArrayList<>(perfil.desempate());
+
+        preferencias.clear();
+        utilidades.clear();
+        papeletasSinceras.clear();
+
+        // Recuperamos las preferencias y utilidades originales
+        preferencias.putAll(perfil.preferencias());
+        utilidades.putAll(perfil.utilidades());
+
+        // Adaptamos las papeletas sinceras a la regla seleccionada
+        for (String votante : censo) {
+
+            List<String> papeleta = switch (regla) {
+
+                case "pluralidad" ->
+                        List.of(preferencias.get(votante).getFirst());
+
+                case "aprobacion" ->
+                        perfil.aprobaciones().get(votante);
+
+                default ->
+                        preferencias.get(votante);
+            };
+
+            papeletasSinceras.put(votante, new ArrayList<>(papeleta));
+        }
+
+        // Semilla dependiente del escenario pero independiente de la regla
+        long semillaUrna = PerfilesExperimentales.derivarSemilla(
+                semilla,
+                censo.size(),
+                proyectos.size(),
+                perfil.modelo(),
+                "urna",
+                0);
+
+        try {
+
+            execLinkedOp("out-recolector", "iniciarEjecucion",
+                    idEleccion, semilla,
+                    "regla=" + regla
+                    + ";modelo=" + perfil.modelo()
+                    + ";perfil_id=" + perfil.id()
+                    + ";n=" + censo.size()
+                    + ";m=" + proyectos.size()
+                    + ";semilla_urna=" + semillaUrna);
+
+            registrarOperacion(
+                    "prepararEleccionExperimental", "solicitud");
+
+            execLinkedOp("out-urna", "configurarUrna",
+                    idEleccion,
+                    regla,
+                    new ArrayList<>(censo),
+                    new ArrayList<>(proyectos),
+                    new ArrayList<>(desempate),
+                    new LinkedHashMap<>(papeletasSinceras),
+                    semillaUrna);
+
+            execLinkedOp("out-urna", "configurarDatosEvaluacion",
+                    idEleccion,
+                    new LinkedHashMap<>(preferencias),
+                    new LinkedHashMap<>(utilidades));
+
+            execLinkedOp("out-recolector", "registrarEvento",
+                    agente, "eleccion_preparada",
+                    "votantes", String.valueOf(censo.size()));
+
+        } catch (Exception e) {
+
+            failed("Error al preparar eleccion experimental: "
+                    + e.getMessage());
+            return;
+        }
+
+        preparado = true;
+
+        // Solo devolvemos los datos publicos de la eleccion
+        censoOut.set(censo.toArray(new Object[0]));
+        proyectosOut.set(proyectos.toArray(new Object[0]));
+        desempateOut.set(desempate.toArray(new Object[0]));
+
+        registrarOperacion(
+                "prepararEleccionExperimental", "finalizacion");
     }
 
     // Escenario presupuestario fijo de la tabla 5
