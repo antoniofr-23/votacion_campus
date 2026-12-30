@@ -271,3 +271,10 @@ task pruebasModelosPreferencias(type: JavaExec, dependsOn: 'classes') {
     mainClass = 'votacion.PruebasModelosPreferencias'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+task pruebasPerfilesExperimentales(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba la generacion de perfiles experimentales'
+    mainClass = 'votacion.PruebasPerfilesExperimentales'
+    classpath = sourceSets.main.runtimeClasspath
+}
