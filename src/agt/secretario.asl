@@ -145,7 +145,8 @@
     <- .wait(PlazoMs);
        !comprobar_vencimiento(Id).
 
-+!comprobar_vencimiento(Id) : estado_local(abierta)
++!comprobar_vencimiento(Id)
+    : estado_local(abierta) & eleccion_actual(Id)
     <- .print("Plazo vencido. Comprobando cierre de la urna...");
        !cerrar_y_anunciar(Id).
 
@@ -153,7 +154,10 @@
     <- true.
 
 // Cerrar la urna y comunicar el resultado o la incidencia a los votantes
-+!cerrar_y_anunciar(Id) : estado_local(abierta) & censo_actual(Censo)
++!cerrar_y_anunciar(Id)
+    : estado_local(abierta)
+      & eleccion_actual(Id)
+      & censo_actual(Censo)    
     <- -+estado_local(cerrando);
        cerrarUrna(EstadoFinal, Resultado);
 
@@ -199,15 +203,17 @@
                     .term2string(MensajeResultado, ContenidoResultado);
 
                     registrarMensaje("secretario", V, "tell",
-                        Id, "resultado", ContenidoResultado);
-               };
-           };
+                       Id, "resultado", ContenidoResultado);
+                };
 
-       } else {
+               !esperar_confirmaciones(Id, Censo);
+            };
 
-           if (EstadoFinal == "incompleta") {
+        } else {
 
-               -+estado_local(finalizada);
+            if (EstadoFinal == "incompleta") {
+
+                -+estado_local(finalizada);
 
                .print("=== ELECCION INCOMPLETA (", Id,
                    ") -> MOTIVO: ", Resultado, " ===");
@@ -231,6 +237,19 @@
                -+estado_local(abierta);
            }
        }.
+
+// Esperar la confirmacion del resultado de todos los votantes
++!esperar_confirmaciones(Id, Censo)
+    <- for ( .member(V, Censo) ) {
+
+           .term2string(Agente, V);
+
+           .wait(resultado_confirmado(Id)[source(Agente)], 60000);
+       };
+
+       .print("Todos los votantes han confirmado el resultado de ", Id);
+
+       +eleccion_completada(Id).
 
 +!cerrar_y_anunciar(_)
     <- true.

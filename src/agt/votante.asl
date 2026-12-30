@@ -178,9 +178,24 @@
 
 // 4. Recibir resultado oficial y cerrar la eleccion localmente
 +resultado(Id, Ganador)[source(secretario)]
-    <- +resultado_recibido(Id, Ganador);
+    <- .wait(voto_aceptado(Id), 60000);
+
+       +resultado_recibido(Id, Ganador);
        -participando(Id);
-       .print("Resultado recibido (", Id, "): gana ", Ganador).
+
+       .print("Resultado recibido (", Id, "): gana ", Ganador);
+
+       .my_name(Yo);
+       .term2string(Yo, YoStr);
+
+       MensajeConfirmacion = resultado_confirmado(Id);
+
+       .term2string(MensajeConfirmacion, ContenidoConfirmacion);
+
+       registrarMensaje(YoStr, "secretario", "tell",
+           Id, "resultado_confirmado", ContenidoConfirmacion);
+
+       .send(secretario, tell, MensajeConfirmacion).
 
 // Recibir los proyectos financiados en la modalidad presupuestaria
 +resultado_presupuestario(Id, Financiados, Gasto, EJR)[source(secretario)]
