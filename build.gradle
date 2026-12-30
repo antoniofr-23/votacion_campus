@@ -278,3 +278,10 @@ task pruebasPerfilesExperimentales(type: JavaExec, dependsOn: 'classes') {
     mainClass = 'votacion.PruebasPerfilesExperimentales'
     classpath = sourceSets.main.runtimeClasspath
 }
+
+task exportarPerfiles(type: JavaExec, dependsOn: 'classes') {
+    group = 'experimentos'
+    description = 'Genera y exporta los 720 perfiles experimentales'
+    mainClass = 'votacion.ExportadorPerfiles'
+    classpath = sourceSets.main.runtimeClasspath
+}
