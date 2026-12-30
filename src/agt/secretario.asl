@@ -13,12 +13,30 @@
        linkArtifacts(GenId, "out-recolector", RecId);
        linkArtifacts(UrnaId, "out-recolector", RecId);
 
-        // 2. Recuperar la configuracion del escenario seleccionado
-        votacion.configuracion_escenario(
-            Id, Regla, NumeroProyectos, Objetivo, Nivel,
-            Esperado, PerfilId, PlazoMs);
+       // 2. Seleccionar una ejecucion individual o un lote experimental
+       votacion.configuracion_lote(Modo, Tareas, PlazoLote, NumeroVotantes);
 
-        Semilla = 42;
+       if (Modo == "individual") {
+
+           votacion.configuracion_escenario(
+               Id, Regla, NumeroProyectos, Objetivo, Nivel,
+               Esperado, PerfilId, PlazoMs);
+
+           !ejecutar_eleccion(
+               Id, Regla, NumeroProyectos, Objetivo, Nivel,
+               Esperado, PerfilId, PlazoMs);
+
+       } else {
+
+           !ejecutar_lote(Tareas, PlazoLote, NumeroVotantes);
+       }.
+
+// Ejecutar una eleccion con los artefactos ya enlazados
++!ejecutar_eleccion(
+        Id, Regla, NumeroProyectos, Objetivo, Nivel,
+        Esperado, PerfilId, PlazoMs)
+
+    <- Semilla = 42;
 
         // 3. Pedir al generador que prepare el escenario
         if (Regla == "voraz" | Regla == "mes") {
@@ -80,6 +98,7 @@
         };
 
        // 4. Abrir la urna
+       .wait(votos_recibidos(0), 10000);
        abrirUrna(PlazoMs, RespAbrir);
        if (RespAbrir == "ok") {
            -+estado_local(abierta);
@@ -123,6 +142,7 @@
             !!vigilar_plazo(Id, PlazoMs);
             } else {
                 .print("Error al abrir la urna: ", RespAbrir);
+                .fail;
             }.
 
 // Recibir acuse de recepcion sin duplicar
@@ -157,7 +177,7 @@
 +!cerrar_y_anunciar(Id)
     : estado_local(abierta)
       & eleccion_actual(Id)
-      & censo_actual(Censo)    
+      & censo_actual(Censo)
     <- -+estado_local(cerrando);
        cerrarUrna(EstadoFinal, Resultado);
 
@@ -196,24 +216,24 @@
                for ( .member(V, Censo) ) {
 
                    .term2string(Agente, V);
-                    MensajeResultado = resultado(Id, Resultado);
+                   MensajeResultado = resultado(Id, Resultado);
 
-                    .send(Agente, tell, MensajeResultado);
+                   .send(Agente, tell, MensajeResultado);
 
-                    .term2string(MensajeResultado, ContenidoResultado);
+                   .term2string(MensajeResultado, ContenidoResultado);
 
-                    registrarMensaje("secretario", V, "tell",
-                       Id, "resultado", ContenidoResultado);
-                };
+                   registrarMensaje("secretario", V, "tell",
+                        Id, "resultado", ContenidoResultado);
+               };
 
                !esperar_confirmaciones(Id, Censo);
-            };
+           };
 
-        } else {
+       } else {
 
-            if (EstadoFinal == "incompleta") {
+           if (EstadoFinal == "incompleta") {
 
-                -+estado_local(finalizada);
+               -+estado_local(finalizada);
 
                .print("=== ELECCION INCOMPLETA (", Id,
                    ") -> MOTIVO: ", Resultado, " ===");
@@ -230,6 +250,8 @@
                     registrarMensaje("secretario", V, "tell",
                         Id, "incompleta", ContenidoIncompleta);
                };
+
+               +eleccion_fallida(Id);
 
            } else {
 
@@ -253,6 +275,64 @@
 
 +!cerrar_y_anunciar(_)
     <- true.
+
+// Ejecutar un lote de elecciones sinceras con el mismo electorado
++!ejecutar_lote(Tareas, PlazoMs, N)
+    <- TiempoMaximo = PlazoMs + 60000;
+
+       for ( .member(tarea(Id, PerfilId, Regla, M, Esperado), Tareas) ) {
+
+           .print("=== INICIO EXPERIMENTO ", Id, " ===");
+
+           !ejecutar_eleccion(
+               Id, Regla, M, "sincera", "ninguna",
+               Esperado, PerfilId, PlazoMs);
+
+           .wait(eleccion_completada(Id) | eleccion_fallida(Id), TiempoMaximo);
+
+           if (eleccion_completada(Id)) {
+
+               !limpiar_eleccion(Id);
+
+               finalizarEjecucion(Id, PerfilId, Regla, N, Esperado);
+
+           } else {
+
+               .print("[FAIL] Eleccion incompleta: ", Id);
+               .fail;
+           };
+       };
+
+       .print("[PASS] Lote experimental finalizado");
+       .stopMAS.
+
+// No iniciar una nueva eleccion si se ha producido cualquier error
+-!ejecutar_lote(_, _, _)
+    <- .print("[FAIL] Lote interrumpido. Revisar la ultima eleccion.");
+       .stopMAS.
+
+// Gestionar errores al preparar la configuracion inicial
+-!iniciar_eleccion
+    <- .print("[FAIL] No se pudo iniciar el sistema");
+       .stopMAS.
+
+// Limpiar las creencias de una eleccion completada
++!limpiar_eleccion(Id)
+    : eleccion_completada(Id)
+
+    <- .abolish(eleccion_actual(Id));
+       .abolish(censo_actual(_));
+       .abolish(resultado_esperado(Id, _));
+       .abolish(datos_publicos(Id, _, _, _));
+       .abolish(acuse_recibido(Id, _));
+       .abolish(recepcion_confirmada(Id));
+       .abolish(resultado_confirmado(Id));
+       .abolish(eleccion_completada(Id));
+       .abolish(eleccion_fallida(Id));
+       .abolish(estado_local(_));
+
+       .print("Estado del secretario limpiado para ", Id).
+
 
 // Anunciar la seleccion presupuestaria y comprobar el caso B7
 +!anunciar_presupuesto(Id, Resultado)

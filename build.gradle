@@ -65,6 +65,8 @@ task run (type: JavaExec, dependsOn: 'classes') {
 
         def escenario = (project.findProperty('escenario') ?: 'base').toString()
 
+        int n = 5
+
         if (escenario == 'experimental') {
 
             def perfil = (project.findProperty('perfil') ?: '').toString()
@@ -75,26 +77,35 @@ task run (type: JavaExec, dependsOn: 'classes') {
                 throw new GradleException("Perfil experimental invalido: " + perfil)
             }
 
-            int n = coincidencia.group(1).toInteger()
+            n = coincidencia.group(1).toInteger()
 
-            if (n != 5) {
+        } else if (escenario == 'experimental_lote') {
 
-                String plantilla = file('votacion_campus.jcm').getText('UTF-8')
+            def numero = (project.findProperty('n') ?: '5').toString()
 
-                if (!plantilla.contains('instances: 5')) {
-                    throw new GradleException("No se encuentra el numero de instancias")
-                }
-
-                def archivo = file("votacion_experimental_${n}.jcm")
-
-                archivo.setText(
-                        plantilla.replace(
-                                'instances: 5',
-                                "instances: ${n}".toString()),
-                        'UTF-8')
-
-                setArgs([archivo.name])
+            if (!(numero in ['5', '25', '101'])) {
+                throw new GradleException("Numero de votantes invalido: " + numero)
             }
+
+            n = numero.toInteger()
+        }
+
+        if (n != 5) {
+
+            String plantilla = file('votacion_campus.jcm').getText('UTF-8')
+
+            if (!plantilla.contains('instances: 5')) {
+                throw new GradleException("No se encuentra el numero de instancias")
+            }
+
+            def archivo = file("votacion_experimental_${n}.jcm")
+            archivo.setText(
+                    plantilla.replace(
+                            'instances: 5',
+                            "instances: ${n}".toString()),
+                    'UTF-8')
+
+            setArgs([archivo.name])
         }
     }
     mainClass = 'jacamo.infra.JaCaMoLauncher'
@@ -103,8 +114,13 @@ task run (type: JavaExec, dependsOn: 'classes') {
     systemProperty 'votacion.escenario', (project.findProperty('escenario') ?: 'base').toString()
     systemProperty 'votacion.perfil', (project.findProperty('perfil') ?: '').toString()
     systemProperty 'votacion.regla', (project.findProperty('regla') ?: 'pluralidad').toString()
-    systemProperty 'votacion.plazo', (project.findProperty('plazo') ?: '10000').toString()
+    def modoLote = ((project.findProperty('escenario') ?: 'base').toString() in
+            ['experimental_lote', 'experimental_lote_prueba'])
+    systemProperty 'votacion.plazo', (project.findProperty('plazo') ?: (modoLote ? '60000' : '10000')).toString()
     systemProperty 'votacion.esperado', (project.findProperty('esperado') ?: '').toString()
+    systemProperty 'votacion.n', (project.findProperty('n') ?: '5').toString()
+    systemProperty 'votacion.limite', (project.findProperty('limite') ?: '0').toString()
+    systemProperty 'votacion.reanudar', (project.findProperty('reanudar') ?: 'true').toString()
     // jvmArgs '-Xss15m'
     classpath sourceSets.main.runtimeClasspath
 }
@@ -328,5 +344,12 @@ task pruebasLectorPerfiles(type: JavaExec, dependsOn: 'classes') {
     group = 'verification'
     description = 'Comprueba la lectura de perfiles experimentales'
     mainClass = 'votacion.PruebasLectorPerfiles'
+    classpath = sourceSets.main.runtimeClasspath
+}
+
+task pruebasLoteExperimental(type: JavaExec, dependsOn: 'classes') {
+    group = 'verification'
+    description = 'Comprueba el catalogo y la reanudacion de experimentos'
+    mainClass = 'votacion.PruebasLoteExperimental'
     classpath = sourceSets.main.runtimeClasspath
 }

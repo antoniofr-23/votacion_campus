@@ -3,6 +3,7 @@ package votacion;
 import cartago.*;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
 
 public class Recolector extends Artifact {
 
@@ -34,6 +35,9 @@ public class Recolector extends Artifact {
         try (PrintWriter pw = new PrintWriter(
                 new OutputStreamWriter(new FileOutputStream(archivoCsv, false), StandardCharsets.UTF_8))) {
             pw.println("ejecucion_id,semilla,configuracion,tiempo_ciclo,agente,evento,metrica,valor");
+            if (pw.checkError()) {
+                throw new IOException("Error escribiendo cabecera");
+            }
         } catch (IOException e) {
             System.err.println("[Recolector] Error creando CSV: " + e.getMessage());
         }
@@ -56,6 +60,11 @@ public class Recolector extends Artifact {
             String id,
             String tipo,
             String contenido) {
+
+        if (!ejecucionId.equals(id)) {
+            failed("Mensaje de otra eleccion: " + id);
+            return;
+        }
 
         String canonico = emisor + "|" + receptor + "|"
                 + performativa + "|" + id + "|" + contenido;
@@ -93,6 +102,48 @@ public class Recolector extends Artifact {
                 "ganador_estrategico_previsto", ganadorEstrategico);
     }
 
+    // Certificar una eleccion sincera de un lote antes de pasar a la siguiente
+    @OPERATION
+    void finalizarEjecucion(
+            String id, String perfilId, String regla, int n, String esperado) {
+
+        String agente = getCurrentOpAgentId().getAgentName();
+
+        if (!"secretario".equals(agente) || !ejecucionId.equals(id)
+                || archivoCsv == null) {
+            failed("No se puede certificar la ejecucion: " + id);
+            return;
+        }
+
+        try {
+
+            int m = Integer.parseInt(perfilId.split("_")[1].substring(1));
+
+            LoteExperimental.Tarea tarea = new LoteExperimental.Tarea(
+                    id, perfilId, regla, n, m, esperado);
+
+            Path archivo = archivoCsv.toPath();
+
+            if (!LoteExperimental.registroValido(archivo, tarea, false)) {
+                failed("Registro electoral incompleto o incoherente: " + id);
+                return;
+            }
+
+            escribirFila(agente, "ejecucion_completada",
+                    "votantes_confirmados", Integer.toString(n));
+
+            if (!LoteExperimental.registroValido(archivo, tarea, true)) {
+                failed("No se pudo guardar la confirmacion final: " + id);
+                return;
+            }
+
+            System.out.println("[Lote] Ejecucion certificada: " + id);
+
+        } catch (IOException | RuntimeException e) {
+            failed("Error validando el registro: " + e.getMessage());
+        }
+    }
+
     private void escribirFila(String agente, String evento, String metrica, String valor) {
         long tiempoMs = (System.nanoTime() - inicioNs) / 1_000_000L;
 
@@ -111,6 +162,9 @@ public class Recolector extends Artifact {
             try (PrintWriter pw = new PrintWriter(
                     new OutputStreamWriter(new FileOutputStream(archivoCsv, true), StandardCharsets.UTF_8))) {
                 pw.println(fila);
+                if (pw.checkError()) {
+                    throw new IOException("Error escribiendo fila");
+                }
             } catch (IOException e) {
                 System.err.println("[Recolector] Error escribiendo CSV: " + e.getMessage());
             }

@@ -100,7 +100,7 @@
        .print("Ganador sincero previsto: ", Ganador);
 
        +ganador_sincero_previsto(Id, Ganador);
-    +primera_mejora_ns(Id, -1);
+       +primera_mejora_ns(Id, -1);
 
        // Lanzamos la busqueda mediante eventos independientes
        !!buscar_candidatas(
@@ -178,12 +178,15 @@
 
 // 4. Recibir resultado oficial y cerrar la eleccion localmente
 +resultado(Id, Ganador)[source(secretario)]
+    : participando(Id)
     <- .wait(voto_aceptado(Id), 60000);
 
        +resultado_recibido(Id, Ganador);
        -participando(Id);
 
        .print("Resultado recibido (", Id, "): gana ", Ganador);
+
+       !limpiar_eleccion(Id);
 
        .my_name(Yo);
        .term2string(Yo, YoStr);
@@ -196,6 +199,20 @@
            Id, "resultado_confirmado", ContenidoConfirmacion);
 
        .send(secretario, tell, MensajeConfirmacion).
+
+// Eliminar las creencias locales antes de confirmar la finalizacion
++!limpiar_eleccion(Id)
+    <- .abolish(convocatoria(Id, _));
+       .abolish(preferencia_verdadera(Id, _));
+       .abolish(papeleta_sincera(Id, _));
+       .abolish(estrategia(Id, _, _));
+       .abolish(contexto_busqueda(Id, _, _, _, _, _, _));
+       .abolish(ganador_sincero_previsto(Id, _));
+       .abolish(primera_mejora_ns(Id, _));
+       .abolish(papeleta_decidida(Id, _));
+       .abolish(voto_aceptado(Id));
+       .abolish(resultado(Id, _));
+       .abolish(resultado_recibido(Id, _)).
 
 // Recibir los proyectos financiados en la modalidad presupuestaria
 +resultado_presupuestario(Id, Financiados, Gasto, EJR)[source(secretario)]

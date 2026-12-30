@@ -9,3 +9,6 @@ log/
 .DS_Store
 Thumbs.db
 /votacion_experimental_*.jcm
+
+# Registros masivos; las pruebas individuales siguen versionadas
+/resultados/exp_lote_*.csv

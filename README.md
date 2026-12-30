@@ -135,9 +135,9 @@ Los escenarios disponibles son:
 | mejora_irv | IRV | Mejora | Completa | Bicicletas |
 | mejora_aprobacion | Aprobación | Mejora | Completa | Bicicletas |
 
-Todos los escenarios utilizan cinco votantes y tres proyectos, excepto `mejora_4` y `defensiva_4`, que utilizan cuatro proyectos.
+Todos los escenarios de la tabla anterior utilizan cinco votantes y tres proyectos, excepto `mejora_4` y `defensiva_4`, que utilizan cuatro proyectos.
 
-En los escenarios estratégicos, el votante5 utiliza la estrategia indicada mientras que los otros cuatro mantienen una estrategia sincera.
+En los escenarios estratégicos de validación anteriores, el votante5 utiliza la estrategia indicada mientras que los otros cuatro mantienen una estrategia sincera.
 
 La semilla de los escenarios de validación originales es 42. Los nuevos escenarios experimentales utilizan perfiles generados con semillas entre 1001 y 1020.
 
@@ -202,8 +202,8 @@ comparaciones entre reglas electorales.
 .\gradlew.bat pruebasLectorPerfiles
 ```
 
-Estas pruebas incorporan 20 comprobaciones adicionales a las 108 existentes,
-alcanzando un total de 128 comprobaciones Java.
+Estas pruebas incorporaron 20 comprobaciones adicionales a las 108 existentes,
+alcanzando un total de 128 comprobaciones Java antes de añadir las pruebas de lotes.
 
 También se ha comprobado mediante SHA-256 que dos exportaciones consecutivas
 producen archivos idénticos.
@@ -228,9 +228,117 @@ n5_m3_imparcial_s1001.
 Los tres escenarios completan correctamente la convocatoria, confirmación,
 votación, recuento y comunicación del resultado.
 
-La integración experimental se ha validado inicialmente con cinco agentes
-votantes. La ejecución automatizada y la parametrización del número de
-agentes se desarrollarán en la siguiente fase.
+La integración experimental se ha validado con 5, 25 y 101 agentes votantes.
+Los escenarios de validación individual con 25 y 101 votantes se ejecutan
+generando automáticamente una copia del archivo JCM con el número de
+instancias correspondiente.
+
+### Ejecución individual parametrizada
+
+```powershell
+.\gradlew.bat run "-Pescenario=experimental" "-Pperfil=n25_m5_mallows03_s1001" "-Pregla=pluralidad" "-Pplazo=60000" "-Pesperado=proyecto04" -q --console=plain
+```
+
+El número de votantes se deduce del identificador del perfil.
+
+## Ejecución por lotes de elecciones sinceras
+
+El catálogo contiene 5.040 experimentos: 720 perfiles por siete reglas.
+Se agrupan en tres lotes de 1.680 elecciones, uno por tamaño de electorado.
+Cada lote reutiliza los agentes y artefactos de una misma ejecución JaCaMo.
+
+El secretario espera las confirmaciones de resultado, limpia su estado y
+certifica el registro antes de abrir la siguiente elección. Los votantes
+limpian sus creencias locales antes de confirmar. Los temporizadores previos
+no pueden cerrar una elección cuyo identificador sea diferente.
+
+### Prueba de dos elecciones consecutivas
+
+```powershell
+.\gradlew.bat run "-Pescenario=experimental_lote_prueba" "-Pplazo=60000" -q --console=plain
+```
+
+Los perfiles de la prueba son n5_m3_imparcial_s1001 y
+n5_m3_imparcial_s1002, con pluralidad. Los ganadores esperados son,
+respectivamente, proyecto03 y proyecto02. Sus CSV son
+`resultados/prueba_lote_1.csv` y `resultados/prueba_lote_2.csv`.
+
+La prueba consecutiva se ha completado correctamente en JaCaMo: ambas
+elecciones han obtenido el ganador esperado y cada CSV contiene cinco
+votos aceptados, cinco confirmaciones del resultado y una marca final
+de ejecución completada.
+
+### Validación de los lotes experimentales
+
+Se han certificado 22 elecciones del catálogo, además de las dos
+elecciones consecutivas de prueba.
+
+| Número de votantes | Elecciones certificadas |
+|---:|---:|
+| 5 | 8 |
+| 25 | 7 |
+| 101 | 7 |
+| **Total** | **22** |
+
+Se han validado las siete reglas electorales con los tres tamaños de
+electorado, utilizando el perfil imparcial de tres proyectos y semilla
+1001. La octava elección de cinco votantes corresponde a la regla de
+pluralidad con semilla 1002.
+
+También se ha comprobado mediante SHA-256 que la reanudación no modifica
+los siete registros ya certificados y que se genera un único registro
+adicional al solicitar una elección pendiente.
+
+Las 142 comprobaciones Java han pasado correctamente. Las pruebas de
+regresión multiagente han conservado los resultados esperados: permisos
+y rechazos de votos, cierre de urna, vencimiento de plazo, estrategia de
+mejora con información completa y presupuesto participativo MES.
+
+La ejecución completa de los 5.040 experimentos sinceros queda pendiente.
+
+### Ejecutar un lote pequeño
+
+```powershell
+.\gradlew.bat run "-Pescenario=experimental_lote" "-Pn=5" "-Plimite=7" "-Pplazo=60000" "-Preanudar=true" -q --console=plain
+```
+
+El límite indica el máximo de elecciones pendientes que se ejecutarán.
+Con límite cero se seleccionan todas las pendientes del electorado.
+
+### Ejecutar el catálogo completo
+
+Para completar el catálogo sincero, ejecutar los tres comandos de forma secuencial:
+
+```powershell
+.\gradlew.bat run "-Pescenario=experimental_lote" "-Pn=5" "-Pplazo=60000" -q --console=plain
+.\gradlew.bat run "-Pescenario=experimental_lote" "-Pn=25" "-Pplazo=60000" -q --console=plain
+.\gradlew.bat run "-Pescenario=experimental_lote" "-Pn=101" "-Pplazo=60000" -q --console=plain
+```
+
+Los registros de estos experimentos se guardan en archivos
+`resultados/exp_lote_*.csv`, separados de los escenarios individuales.
+No se incluyen automáticamente en Git debido a su volumen.
+
+Por defecto, `reanudar=true` omite los registros ya certificados.
+La certificación comprueba el identificador, la semilla, la configuración,
+los votos y las confirmaciones de todos los miembros del censo, el
+recuento único y la coincidencia del ganador con la referencia sincera.
+No sustituye una comprobación independiente de la corrección del algoritmo.
+
+La última fila certificada tiene evento `ejecucion_completada`.
+Si falta la marca o el registro no pasa la validación, se vuelve a ejecutar
+la elección al reanudar. Con `-Preanudar=false` se sobrescriben los CSV del
+lote seleccionado. No se debe ejecutar más de un lote simultáneamente
+contra la misma carpeta de resultados. La reanudación presupone que no han
+cambiado los perfiles, el código ni la configuración experimental;
+si cambian, conservar los resultados anteriores por separado
+y volver a ejecutar sin reutilizar las marcas.
+
+La ejecución de un lote se interrumpe si una elección es incompleta o falla
+su certificación. JaCaMo se cierra automáticamente al terminar el lote o
+interrumpirlo. Revisar la consola y los registros CSV: el mensaje esperado al terminar es
+`[PASS] Lote experimental finalizado`. Un fallo del lote se anuncia con
+`[FAIL]`; no se debe confiar únicamente en el código de salida de Gradle.
 
 ## Pruebas
 
@@ -287,13 +395,22 @@ Incluyen 25 comprobaciones sobre los axiomas electorales y los órdenes sociales
 
 Incluyen 28 comprobaciones sobre satisfacción, bienestar, distorsión y comportamiento estratégico.
 
+### Pruebas del catálogo y la reanudación
+
+```powershell
+.\gradlew.bat pruebasLoteExperimental -q --console=plain
+```
+
+Incluyen 14 comprobaciones sobre el catálogo, sus identificadores,
+reproducibilidad, selección de pendientes y validación de registros.
+
 ### Ejecución conjunta de las pruebas Java
 
 ```powershell
-.\gradlew.bat -q --console=plain pruebasReglas pruebasEstrategias pruebasPresupuesto pruebasAxiomas pruebasMetricas pruebasModelosPreferencias pruebasPerfilesExperimentales pruebasLectorPerfiles
+.\gradlew.bat -q --console=plain pruebasReglas pruebasEstrategias pruebasPresupuesto pruebasAxiomas pruebasMetricas pruebasModelosPreferencias pruebasPerfilesExperimentales pruebasLectorPerfiles pruebasLoteExperimental
 ```
 
-En total se realizan 128 comprobaciones Java.
+En total se realizan 142 comprobaciones Java (128 anteriores y 14 del lote).
 
 En Linux y macOS se pueden ejecutar las mismas tareas sustituyendo `.\gradlew.bat` por `bash gradlew`.
 
@@ -401,7 +518,8 @@ El cumplimiento en los perfiles analizados no constituye por sí solo una demost
 - La dictadura se utiliza únicamente como referencia sincera.
 - Las pruebas funcionales no sustituyen los experimentos estadísticos con múltiples perfiles y semillas.
 - El análisis exhaustivo de axiomas se limita a perfiles ordinales pequeños.
-- Quedan pendientes los experimentos estadísticos con electorados mayores, diferentes culturas de preferencias y múltiples semillas.
+- La automatización por lotes se limita actualmente a votaciones sinceras; los experimentos estratégicos y presupuestarios automatizados quedan pendientes.
+- La ejecución completa del catálogo y el análisis estadístico con múltiples configuraciones, culturas de preferencias y semillas quedan pendientes.
 
 ## Estructura del proyecto
 
@@ -420,6 +538,9 @@ votacion_campus/
 │   │   └── votante_test.asl
 │   ├── env/
 │   │   └── votacion/
+│   │       ├── LoteExperimental.java
+│   │       ├── PruebasLoteExperimental.java
+│   │       ├── configuracion_lote.java
 │   │       ├── GeneradorPerfiles.java
 │   │       ├── ModelosPreferencias.java
 │   │       ├── PerfilesExperimentales.java
